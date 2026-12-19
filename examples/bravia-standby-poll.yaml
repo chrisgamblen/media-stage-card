@@ -1,0 +1,18 @@
+# The Bravia integration only checks a TV in standby every 120 seconds, so turning the
+# TV on with its own remote can take up to two minutes to show in Home Assistant.
+# This automation checks every 10 seconds while the TV is off instead.
+- id: bravia_standby_poll
+  alias: Bravia standby poll
+  mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: time_pattern
+      seconds: /10
+  conditions:
+    - condition: state
+      entity_id: media_player.bravia_xr_77a95l
+      state: "off"
+  actions:
+    - action: homeassistant.update_entity
+      target:
+        entity_id: media_player.bravia_xr_77a95l

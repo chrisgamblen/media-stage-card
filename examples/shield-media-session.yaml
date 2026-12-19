@@ -1,0 +1,70 @@
+# Shield media session over ADB
+# Reads what Android apps report to the system (dumpsys media_session) while an app
+# that publishes useful info is on screen, and exposes it as sensor.shield_media_session
+# for the media-stage-card (add it to shield.media).
+#
+# Tested 18 Dec 2026: SmartTube gives title + channel + play state, Prime Video gives
+# play state only, iPlayer and ITVX give nothing (so they aren't polled).
+#
+# Use as a package (homeassistant: packages: !include_dir_named packages), or paste the
+# automation and template blocks into your existing files.
+
+automation:
+  - id: shield_media_session_poll
+    alias: Shield media session poll
+    description: Poll the Shield's media session over ADB while SmartTube or Prime is open
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: time_pattern
+        seconds: /10
+      - trigger: state
+        entity_id: media_player.nvidia_shield_living_room
+        attribute: app_id
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ state_attr('media_player.nvidia_shield_living_room', 'app_id')
+             in ['org.smarttube.beta', 'com.amazon.amazonvideo.livingroom'] }}
+    actions:
+      - action: androidtv.adb_command
+        target:
+          entity_id: media_player.nvidia_shield_living_room_adb
+        data:
+          command: "dumpsys media_session | grep -E 'package=|state=PlaybackState|description='"
+
+template:
+  - triggers:
+      - trigger: state
+        entity_id: media_player.nvidia_shield_living_room_adb
+        attribute: adb_response
+      - trigger: state
+        entity_id: media_player.nvidia_shield_living_room
+        attribute: app_id
+    actions:
+      - variables:
+          session: >-
+            {%- set app = state_attr('media_player.nvidia_shield_living_room', 'app_id') or '' -%}
+            {%- set raw = state_attr('media_player.nvidia_shield_living_room_adb', 'adb_response') or '' -%}
+            {%- set ns = namespace(b='') -%}
+            {%- for blk in raw.split('package=') if app and blk.startswith(app ~ '\n') %}{% set ns.b = blk %}{% endfor -%}
+            {%- set m = ns.b | regex_findall('state=PlaybackState \\{state=(\\d+)') -%}
+            {%- set st = m | first if m else '' -%}
+            {%- set dm = ns.b | regex_findall('description=(.*)') -%}
+            {%- set p = (dm | first if dm else 'null').split(', ') -%}
+            {%- set title = (p[:-2] | join(', ')) if p | count >= 3 else p[0] -%}
+            {%- set sub = p[-2] if p | count >= 3 else 'null' -%}
+            {%- set title = '' if title in ['null', 'PrimeVideo'] else title -%}
+            {%- set artist = '' if sub == 'null' else (sub | regex_replace('\\s{2,}.*$', '')) -%}
+            {{ {'app_id': app,
+                'state': {'3': 'playing', '2': 'paused', '6': 'buffering'}.get(st, 'idle'),
+                'title': title, 'artist': artist} | tojson }}
+    sensor:
+      - name: Shield media session
+        unique_id: shield_media_session
+        icon: mdi:play-box-outline
+        state: "{{ session.state }}"
+        attributes:
+          app_id: "{{ session.app_id }}"
+          media_title: "{{ session.title }}"
+          media_artist: "{{ session.artist }}"

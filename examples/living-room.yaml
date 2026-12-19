@@ -1,0 +1,102 @@
+type: custom:media-stage-card
+name: Living room
+tv:
+  entity: media_player.bravia_xr_77a95l
+inputs:
+  - name: TV
+    icon: mdi:television
+    tuner: true          # active when the TV reports a channel
+    tap_action:          # Bravia has no "TV" source in its list, so use the remote
+      action: perform-action
+      perform_action: remote.send_command
+      target:
+        entity_id: remote.bravia_xr_77a95l
+      data:
+        command: Tv
+  - name: Shield
+    icon: mdi:android
+    source: HDMI 3       # what select_source needs
+    match: SHIELD        # what the TV reports once it's there (optional: HDMI port is matched too)
+    panel: shield        # shows the Shield hero and app row
+  - name: PS5/Xbox
+    icon: mdi:gamepad-variant
+    source: HDMI 2
+channel_columns: 5
+channels:            # same logos as the TV guide
+  - id: BBC ONE EastHD
+    logo: /local/images/tv-channels-new/bbconehd.png
+  - id: BBC TWO HD
+    logo: /local/images/tv-channels-new/bbctwohd.png
+  - id: ITV1 HD
+    logo: /local/images/tv-channels-new/itvonehd.png
+  - id: Channel 4 HD
+    logo: /local/images/tv-channels-new/channel4hd.png
+  - id: 5 HD
+    logo: /local/images/tv-channels-new/channel5hd.png
+  - id: ITV2
+    logo: /local/images/tv-channels-new/itv2.png
+  - id: CBBC HD
+    logo: /local/images/tv-channels-new/cbbchd.png
+  - id: CBeebies HD
+    logo: /local/images/tv-channels-new/cbeebieshd.png
+  - id: E4
+    logo: /local/images/tv-channels-new/e4.png
+  - id: Film4
+    logo: /local/images/tv-channels-new/film4.png
+amp:
+  entity: media_player.primare_amplifier
+  name: Primare i32
+  max_volume: 60
+  tv_source: tv
+  sources:
+    - source: tv
+      name: TV
+    - source: roon
+      name: Roon
+music:
+  entity: media_player.living_room   # Roon zone
+  amp_source: roon
+shield:
+  entity: media_player.nvidia_shield_living_room        # Android TV Remote: state, keys, transport
+  remote: remote.nvidia_shield_living_room
+  launch_entity: media_player.nvidia_shield_living_room_adb   # ADB: opens apps by package name
+  media:                             # first one playing/paused wins
+    - media_player.plex_nvidia_shield_living_room
+    - media_player.plex_plezy_shield_living   # info only: buttons go to the Shield
+    - sensor.shield_media_session             # SmartTube title / Prime play state, from shield-media-session.yaml
+  apps:
+    - match: plezy             # matched against the Shield's app_id / app_name
+      name: Plezy
+      icon: /local/images/shield-icons/plezy.232x256.png
+      launch: com.edde746.plezy
+      show: false              # recognised when running, not in the launch row
+    - match: plex
+      name: Plex
+      icon: /local/images/shield-icons/plex.256x256.png
+      launch: com.plexapp.android
+    - match: smarttube
+      name: YouTube
+      icon: /local/images/shield-icons/youtube.256x180.png
+      launch: org.smarttube.beta
+    - match: bbc
+      name: iPlayer
+      icon: /local/images/shield-icons/bbc.iplayer.256x256.png
+      launch: com.nvidia.bbciplayer
+    - match: amazonvideo
+      name: Prime Video
+      icon: /local/images/shield-icons/primevideo.256x256.png
+      launch: com.amazon.amazonvideo.livingroom
+    - match: itv
+      name: ITVX
+      icon: /local/images/shield-icons/itvx.256x256.png
+      launch: air.ITVMobilePlayer
+    - match: my5
+      name: My5
+      icon: /local/images/shield-icons/my5.256x256.png
+      show: false
+    - match: tvlauncher
+      name: Home screen
+      icon: /local/images/shield-icons/nvidia.256x256.png
+    - match: backdrop
+      name: Screensaver
+      icon: /local/images/shield-icons/nvidia.256x256.png

@@ -1,0 +1,601 @@
+/*
+ * media-stage-card
+ * One card for a TV + amplifier + streamer setup: what's on, amp volume and input,
+ * TV inputs, channel shortcuts, streamer apps and a d-pad.
+ * Uses only Home Assistant theme variables.
+ */
+const VERSION = "0.4.1";
+// media_player feature bits
+const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
+const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
+
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const lc = (v) => String(v ?? "").toLowerCase();
+const isOn = (st) => !!st && !["off", "unavailable", "unknown", "standby"].includes(st.state);
+const isActive = (st) => !!st && ["playing", "paused", "buffering"].includes(st.state);
+const fmtTime = (s) => {
+  if (!isFinite(s) || s < 0) return "";
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
+};
+const fmtClock = (d, hass) => {
+  const tf = hass?.locale?.time_format;
+  const opts = { hour: "2-digit", minute: "2-digit" };
+  if (tf === "24") opts.hour12 = false;
+  if (tf === "12") opts.hour12 = true;
+  return d.toLocaleTimeString(hass?.locale?.language || [], opts);
+};
+
+/* Live position of a media_player, in seconds. */
+function position(st) {
+  const a = st?.attributes || {};
+  if (a.media_position == null) return null;
+  let p = Number(a.media_position);
+  if (st.state === "playing" && a.media_position_updated_at) {
+    p += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
+  }
+  return a.media_duration ? Math.min(p, Number(a.media_duration)) : p;
+}
+
+class MediaStageCard extends HTMLElement {
+  static getStubConfig() {
+    return { tv: { entity: "media_player.tv" } };
+  }
+
+  setConfig(config) {
+    if (!config?.tv?.entity) throw new Error("tv.entity is required");
+    this._config = {
+      name: "Living room",
+      inputs: [],
+      channels: [],
+      channel_columns: 4,
+      app_columns: 5,
+      ...config,
+    };
+    this._dpad = false;
+    this._sig = null;
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
+      this.shadowRoot.addEventListener("input", (e) => this._onSlide(e, false));
+      this.shadowRoot.addEventListener("change", (e) => this._onSlide(e, true));
+    }
+    if (this._hass) this._render(true);
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render(false);
+  }
+
+  getCardSize() {
+    return 7;
+  }
+
+  connectedCallback() {
+    this._timer = setInterval(() => this._tick(), 1000);
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+  }
+
+  /* ---------- state ---------- */
+
+  _st(id) {
+    return id ? this._hass?.states[id] : undefined;
+  }
+
+  _model() {
+    const c = this._config;
+    const tv = this._st(c.tv.entity);
+    const amp = c.amp ? this._st(c.amp.entity) : undefined;
+    const music = c.music ? this._st(c.music.entity) : undefined;
+    const shield = c.shield ? this._st(c.shield.entity) : undefined;
+    const tvOn = isOn(tv);
+
+    // Amp input: the entity's source attribute if it reports one, else a guess from the music zone.
+    let ampSource = amp?.attributes?.source;
+    let ampSourceAssumed = false;
+    if (!ampSource && c.music?.amp_source) {
+      ampSourceAssumed = true;
+      ampSource = isActive(music) && music.state === "playing" && !tvOn ? c.music.amp_source : c.amp?.tv_source;
+    }
+    const onMusic = !!c.music && ampSource && lc(ampSource) === lc(c.music.amp_source);
+
+    // Which TV input is live.
+    let input = null;
+    if (tvOn) {
+      input = c.inputs.find((i) => this._inputMatches(i, tv)) || null;
+      const src = lc(tv.attributes.source);
+      if (!input && (tv.attributes.media_channel || tv.attributes.media_content_type === "channel" || !src)) {
+        input = c.inputs.find((i) => i.tuner) || null;
+      }
+    }
+
+    let mode = "off";
+    if (onMusic && (isActive(music) || !tvOn)) mode = "music";
+    else if (tvOn && input?.panel === "shield") mode = "shield";
+    else if (tvOn && input?.tuner) mode = "tuner";
+    else if (tvOn) mode = "input";
+
+    // Shield: running app + whatever media entity is active.
+    // shieldMedia: an entity with a title to show. shieldPlay: one that at least knows play/pause
+    // (the ADB media-session sensor for Prime reports state but no title).
+    let app = null, shieldMedia = null, shieldPlay = null;
+    if (c.shield && isOn(shield)) {
+      const a = shield.attributes;
+      const hay = lc(`${a.app_id || ""} ${a.app_name || ""}`);
+      app = (c.shield.apps || []).find((x) => x.match && hay.includes(lc(x.match))) || null;
+      if (!app && (a.app_name || a.app_id)) app = { name: a.app_name || a.app_id };
+      for (const id of c.shield.media || []) {
+        const m = this._st(id);
+        if (!isActive(m)) continue;
+        // A source that names its app (the media-session sensor) only counts for that app.
+        if (m.attributes.app_id && m.attributes.app_id !== a.app_id) continue;
+        if (m.attributes.media_title) { shieldMedia = m; break; }
+        shieldPlay = shieldPlay || m;
+      }
+      if (!shieldMedia && a.media_title) shieldMedia = shield;
+      shieldPlay = shieldMedia || shieldPlay;
+    }
+
+    return { tv, tvOn, amp, ampOn: isOn(amp), ampSource, ampSourceAssumed, music, shield, shieldOn: isOn(shield), input, mode, app, shieldMedia, shieldPlay };
+  }
+
+  /* The Bravia selects "HDMI 3" but reports the CEC name ("SHIELD") once it's there,
+     so an input matches its source, any `match` names, a source that starts with it
+     ("HDMI 3 (eARC/ARC)"), or the HDMI port in media_content_id (extInput:cec?port=3). */
+  _inputMatches(i, tv) {
+    const a = tv.attributes;
+    const src = lc(a.source);
+    const names = [i.source, ...[].concat(i.match || [])].filter(Boolean).map(lc);
+    if (!names.length) return false;
+    if (src && names.some((n) => src === n || src.startsWith(`${n} `))) return true;
+    const port = /port=(\d+)/.exec(a.media_content_id || "")?.[1];
+    return !!port && names.some((n) => n === `hdmi ${port}`);
+  }
+
+  _signature(m) {
+    // Position ticks are drawn by _tick, so they shouldn't force a full re-render (it would restart the marquee).
+    const pick = (st) => {
+      if (!st) return null;
+      const { media_position, media_position_updated_at, ...rest } = st.attributes;
+      return [st.state, JSON.stringify(rest)];
+    };
+    return JSON.stringify([
+      pick(m.tv), pick(m.amp), pick(m.music), pick(m.shield), m.shieldPlay?.entity_id && pick(m.shieldPlay), this._dpad,
+    ]);
+  }
+
+  /* ---------- render ---------- */
+
+  _render(force) {
+    if (!this._config || !this._hass || !this.shadowRoot) return;
+    if (this._dragging) return;
+    const m = this._model();
+    const sig = this._signature(m);
+    if (!force && sig === this._sig) return;
+    this._sig = sig;
+    this._m = m;
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${this._hero(m)}${this._ampRow(m)}${this._inputs(m)}${this._panel(m)}</ha-card>`;
+    this._tick();
+    if (this._config.marquee !== false) requestAnimationFrame(() => this._marquee());
+  }
+
+  /* Titles that don't fit drift gently to the end, pause, and drift back. */
+  _marquee() {
+    this.shadowRoot.querySelectorAll(".hero .title").forEach((el) => {
+      if (!el.firstElementChild?.classList.contains("mq")) el.innerHTML = `<span class="mq">${el.innerHTML}</span>`;
+      const span = el.firstElementChild;
+      const dist = span.scrollWidth - el.clientWidth;
+      el.classList.toggle("scroll", dist > 2);
+      if (dist > 2) {
+        el.style.setProperty("--mq-dist", `-${dist + 8}px`);
+        el.style.setProperty("--mq-time", `${Math.max(8, 6 + dist / 18)}s`);
+      }
+    });
+  }
+
+  _icon(icon, cls = "") {
+    return `<ha-icon class="${cls}" icon="${esc(icon)}"></ha-icon>`;
+  }
+
+  _btn(act, icon, extra = "", label = "") {
+    return `<button class="ibtn ${extra}" data-act="${act}" aria-label="${esc(label || act)}">${this._icon(icon)}</button>`;
+  }
+
+  _art(url, cls, fallbackIcon) {
+    return url
+      ? `<div class="${cls}" style="background-image:url('${esc(url)}')"></div>`
+      : `<div class="${cls} ph">${this._icon(fallbackIcon)}</div>`;
+  }
+
+  _progress(st, showTimes = true) {
+    const a = st?.attributes || {};
+    if (!a.media_duration) return "";
+    return `<div class="prog" data-prog="${esc(st.entity_id)}"><i></i></div>${
+      showTimes ? `<div class="times"><span data-pos></span><span data-dur></span></div>` : ""
+    }`;
+  }
+
+  /* Info can come from one entity and control from another: Plezy only reports what's
+     playing, so its buttons go to the Shield (Android TV Remote sends media keys). */
+  _transport(st, fallback) {
+    const playing = st?.state === "playing";
+    const pick = (bit) => (supports(st, bit) ? st.entity_id : fallback || st?.entity_id);
+    const pp = supports(st, F_PAUSE) || supports(st, F_PLAY) ? st.entity_id : fallback || st?.entity_id;
+    return `<div class="transport">
+      ${this._btn(`prev:${pick(F_PREV)}`, "mdi:skip-previous", "", "Previous")}
+      <button class="ibtn play" data-act="playpause:${esc(pp)}" aria-label="Play or pause">${this._icon(playing ? "mdi:pause" : "mdi:play")}</button>
+      ${this._btn(`next:${pick(F_NEXT)}`, "mdi:skip-next", "", "Next")}
+    </div>`;
+  }
+
+  _backdrop(url) {
+    return url ? `<div class="backdrop" style="background-image:url('${esc(url)}')"></div>` : "";
+  }
+
+  _hero(m) {
+    const c = this._config;
+    // Header status: the Shield's app + state when it's the live input, else a small "Shield on" dot.
+    let status = "";
+    let body = "", bg = "";
+
+    if (m.mode === "music") {
+      const a = m.music.attributes;
+      const pic = a.entity_picture;
+      bg = this._backdrop(pic);
+      body = `<div class="row gap14">${this._art(pic, "art", "mdi:music")}
+        <div class="grow"><div class="title">${esc(a.media_title || c.music.name || "Music")}</div>
+        <div class="sub">${esc([a.media_artist, a.media_album_name].filter(Boolean).join(" · ") || m.music.state)}</div></div></div>
+        ${this._progress(m.music)}${this._transport(m.music)}`;
+    } else if (m.mode === "tuner") {
+      const a = m.tv.attributes;
+      const ch = this._channel(a.media_channel);
+      // The logo already says which channel, so the subtitle is just the times when there is one.
+      const parts = ch?.logo ? [] : [a.media_channel];
+      if (a.media_duration && a.media_position != null) {
+        const start = new Date(Date.now() - position(m.tv) * 1000);
+        const end = new Date(start.getTime() + a.media_duration * 1000);
+        parts.push(`${fmtClock(start, this._hass)}–${fmtClock(end, this._hass)}`);
+      }
+      const sub = esc(parts.filter(Boolean).join(" · ") || a.media_channel || "");
+      const logo = ch?.logo
+        ? `<div class="art logo" style="background-image:url('${esc(ch.logo)}')"></div>`
+        : `<div class="art ph">${this._icon("mdi:television-classic")}</div>`;
+      // Tapping the programme opens the guide too; the pill makes it obvious.
+      const guide = c.guide !== false
+        ? `<button class="guide" data-act="guide">${this._icon("mdi:television-guide")}<span>Guide</span></button>` : "";
+      body = `<div class="row gap14"><button class="row gap14 grow nowtap" data-act="guide" aria-label="Open guide">${logo}<div class="grow"><div class="title">${esc(a.media_title || a.media_channel || "Live TV")}</div>
+        <div class="sub">${sub}</div></div></button>${guide}</div>${this._progress(m.tv, false)}`;
+    } else if (m.mode === "shield") {
+      const app = m.app;
+      // Call the streamer whatever its input is called on the card ("Media"), unless shield.name says otherwise.
+      const sname = c.shield?.name || m.input?.name || "Shield";
+      const appIcon = app?.icon
+        ? `<span class="appico" style="background-image:url('${esc(app.icon)}')"></span>`
+        : `<span class="appico ph">${this._icon("mdi:android")}</span>`;
+      const appState = !m.shieldOn ? "Off" : m.shieldPlay ? ({ playing: "Playing", buffering: "Loading" }[m.shieldPlay.state] || "Paused") : "Running";
+      const badge = `<div class="badge">${appIcon}<b>${esc(app?.name || (m.shieldOn ? "Home screen" : sname))}</b><span>${esc(appState)}</span></div>`;
+      const target = c.shield?.entity;
+      const side = (inner) => `<div class="tbar">${this._btn("shield-home", "mdi:home", "", "Home")}${inner}${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
+      if (m.shieldMedia) {
+        const a = m.shieldMedia.attributes;
+        const pic = a.entity_picture;
+        bg = this._backdrop(pic);
+        const title = a.media_series_title || a.media_title || "";
+        const ep = a.media_series_title
+          ? [a.media_season != null ? `S${a.media_season}` : "", a.media_episode != null ? `E${a.media_episode}` : "", a.media_title].filter(Boolean).join(" · ")
+          : [a.media_artist, a.media_album_name].filter(Boolean).join(" · ");
+        status = badge;
+        // No artwork (SmartTube): use the app's own icon instead of an empty poster.
+        const art = pic ? this._art(pic, "poster", "mdi:movie-open")
+          : app?.icon ? `<div class="art logo" style="background-image:url('${esc(app.icon)}')"></div>` : this._art(null, "art", "mdi:play-box-outline");
+        body = `<div class="row gap14 ${pic ? "top" : ""}">${art}
+          <div class="grow pt4"><div class="title big">${esc(title)}</div><div class="sub">${esc(ep)}</div></div></div>
+          ${this._progress(m.shieldMedia)}${side(this._transport(m.shieldMedia, c.shield.entity))}`;
+      } else {
+        // Nothing to show beyond the app: the header badge names it, so just the controls.
+        status = badge;
+        const playIcon = m.shieldPlay ? (m.shieldPlay.state === "playing" ? "mdi:pause" : "mdi:play") : "mdi:play-pause";
+        body = m.shieldOn
+          ? side(`<div class="transport"><button class="ibtn play" data-act="playpause:${esc(target)}" aria-label="Play or pause">${this._icon(playIcon)}</button></div>`)
+          : `<div class="sub">${esc(sname)} is off</div>`;
+      }
+      if (this._dpad && m.shieldOn) body += this._dpadHtml();
+    } else if (m.mode === "input") {
+      const i = m.input;
+      body = `<div class="row gap14"><div class="art ph">${this._icon(i?.icon || "mdi:video-input-hdmi")}</div>
+        <div class="grow"><div class="title">${esc(i?.name || m.tv.attributes.source || "TV")}</div>
+        <div class="sub">${esc(i?.source || m.tv.attributes.source || "")}</div></div></div>`;
+    } else {
+      body = `<div class="row gap14"><div class="art ph">${this._icon("mdi:television-off")}</div>
+        <div class="grow"><div class="title">TV is off</div><div class="sub">Tap power or pick an input</div></div></div>`;
+    }
+    const top = `<div class="row head">
+      <span class="name">${esc(c.name)}</span>
+      <span class="row gap6 status">${status}${this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", "TV power")}</span>
+    </div>`;
+    return `<div class="hero">${bg}${top}${body}</div>`;
+  }
+
+  _dpadHtml() {
+    const b = (cmd, icon, cls = "") => `<button class="dbtn ${cls}" data-act="key:${cmd}" aria-label="${cmd}">${this._icon(icon)}</button>`;
+    return `<div class="dpad">
+      <span></span>${b("DPAD_UP", "mdi:chevron-up")}<span></span>
+      ${b("DPAD_LEFT", "mdi:chevron-left")}${b("DPAD_CENTER", "mdi:circle-medium", "ok")}${b("DPAD_RIGHT", "mdi:chevron-right")}
+      ${b("BACK", "mdi:arrow-u-left-top", "small")}${b("DPAD_DOWN", "mdi:chevron-down")}${b("HOME", "mdi:home", "small")}
+    </div>`;
+  }
+
+  _ampRow(m) {
+    const c = this._config;
+    if (!c.amp) return "";
+    const max = Number(c.amp.max_volume ?? 100);
+    const vol = Math.round((m.amp?.attributes?.volume_level ?? 0) * 100);
+    const muted = m.amp?.attributes?.is_volume_muted;
+    const srcs = c.amp.sources || (m.amp?.attributes?.source_list || []).map((s) => ({ source: s, name: s }));
+    const seg = srcs.length > 1
+      ? `<span class="seg ${m.ampSourceAssumed ? "assumed" : ""}">${srcs
+          .map((s) => `<button data-act="amp-src:${esc(s.source)}" class="${lc(s.source) === lc(m.ampSource) ? "sel" : ""}">${esc(s.name || s.source)}</button>`)
+          .join("")}</span>`
+      : "";
+    return `<div class="sect amp ${m.ampOn ? "" : "dim"}">
+      <div class="row between"><span class="name">${esc(c.amp.name || m.amp?.attributes?.friendly_name || "Amplifier")}</span>
+        <span class="row amptools">${seg}${this._btn("amp-power", "mdi:power", m.ampOn ? "on" : "", "Amp power")}</span></div>
+      <div class="vol">
+        ${this._btn("amp-mute", muted ? "mdi:volume-off" : "mdi:volume-high", "mute", "Mute")}
+        <input type="range" min="0" max="${max}" step="1" value="${Math.min(vol, max)}" data-vol style="--p:${(Math.min(vol, max) / max) * 100}%" ${m.ampOn ? "" : "disabled"} aria-label="Volume">
+        <span class="volnum" data-volnum>${m.ampOn ? vol : "–"}</span>
+      </div></div>`;
+  }
+
+  _inputs(m) {
+    const c = this._config;
+    if (!c.inputs.length) return "";
+    return `<div class="sect ${m.tvOn ? "" : "soft"}"><div class="chips">${c.inputs
+      .map((i, n) => `<button class="chip ${m.input === i ? "sel" : ""}" data-act="input:${n}">${this._icon(i.icon || "mdi:video-input-hdmi")}<span>${esc(i.name)}</span></button>`)
+      .join("")}</div></div>`;
+  }
+
+  _panel(m) {
+    const c = this._config;
+    if (m.mode === "tuner" && c.channels.length) {
+      const cur = lc(m.tv.attributes.media_channel);
+      return `<div class="sect">
+        <div class="grid" style="grid-template-columns:repeat(${c.channel_columns},1fr)">${c.channels
+          .map((ch, n) => `<button class="tile ${lc(ch.id) === cur ? "cur" : ""}" data-act="channel:${n}" aria-label="${esc(ch.name || ch.id)}"
+            style="${ch.logo ? `background-image:url('${esc(ch.logo)}')` : ""}">${ch.logo ? "" : esc(ch.name || ch.id)}</button>`)
+          .join("")}</div></div>`;
+    }
+    if (m.mode === "shield" && c.shield?.apps?.some((a) => a.launch || a.tap_action)) {
+      return `<div class="sect"><div class="lbl"><span>Launch app</span></div>
+        <div class="grid" style="grid-template-columns:repeat(${c.app_columns},1fr)">${c.shield.apps
+          .map((a, n) => [a, n])
+          .filter(([a]) => (a.launch || a.tap_action) && a.show !== false)
+          .map(([a, n]) => `<button class="tile app ${m.app === a ? "cur" : ""}" data-act="app:${n}" aria-label="${esc(a.name)}"
+            style="${a.icon ? `background-image:url('${esc(a.icon)}')` : ""}">${a.icon ? "" : esc(a.name)}</button>`)
+          .join("")}</div></div>`;
+    }
+    return "";
+  }
+
+  _channel(name) {
+    const n = lc(name);
+    return n ? this._config.channels.find((ch) => lc(ch.id) === n || lc(ch.name) === n) : undefined;
+  }
+
+  /* Progress bars and times move every second without a full render. */
+  _tick() {
+    const root = this.shadowRoot;
+    if (!root || !this._hass) return;
+    root.querySelectorAll("[data-prog]").forEach((el) => {
+      const st = this._st(el.dataset.prog);
+      const dur = Number(st?.attributes?.media_duration || 0);
+      const pos = position(st) ?? 0;
+      el.firstElementChild.style.width = dur ? `${Math.min(100, (pos / dur) * 100)}%` : "0";
+      const times = el.nextElementSibling;
+      if (times?.classList.contains("times")) {
+        times.querySelector("[data-pos]").textContent = fmtTime(pos);
+        times.querySelector("[data-dur]").textContent = fmtTime(dur);
+      }
+    });
+  }
+
+  /* ---------- actions ---------- */
+
+  _call(domain, service, data) {
+    return this._hass.callService(domain, service, data);
+  }
+
+  _action(cfg, entity) {
+    // Runs a tap_action-style object: perform-action, more-info, navigate, url.
+    if (!cfg) return;
+    const act = cfg.action || "perform-action";
+    if (act === "more-info") return this._moreInfo(cfg.entity || entity);
+    if (act === "navigate") {
+      history.pushState(null, "", cfg.navigation_path);
+      return window.dispatchEvent(new Event("location-changed"));
+    }
+    if (act === "url") return window.open(cfg.url_path, "_blank");
+    const svc = cfg.perform_action || cfg.service;
+    if (!svc) return;
+    const [d, s] = svc.split(".");
+    this._call(d, s, { ...(cfg.data || cfg.service_data || {}), ...(cfg.target || {}) });
+  }
+
+  _moreInfo(entityId) {
+    this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
+  }
+
+  _onClick(e) {
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    const c = this._config, m = this._m;
+    const [act, ...rest] = el.dataset.act.split(":");
+    const arg = rest.join(":");
+    const toggle = (id, on) => this._call("media_player", on ? "turn_off" : "turn_on", { entity_id: id });
+    switch (act) {
+      case "tv-power":
+        return toggle(c.tv.entity, m.tvOn);
+      case "amp-power":
+        return toggle(c.amp.entity, m.ampOn);
+      case "amp-mute":
+        return this._call("media_player", "volume_mute", { entity_id: c.amp.entity, is_volume_muted: !m.amp?.attributes?.is_volume_muted });
+      case "amp-src":
+        return this._call("media_player", "select_source", { entity_id: c.amp.entity, source: arg });
+      case "input": {
+        const i = c.inputs[Number(arg)];
+        if (!i) return;
+        if (i.tap_action) return this._action(i.tap_action, c.tv.entity);
+        if (i.source) return this._call("media_player", "select_source", { entity_id: c.tv.entity, source: i.source });
+        return;
+      }
+      case "channel": {
+        const ch = c.channels[Number(arg)];
+        if (ch?.tap_action) return this._action(ch.tap_action, c.tv.entity);
+        return this._call("media_player", "play_media", { entity_id: c.tv.entity, media_content_id: ch.id, media_content_type: "channel" });
+      }
+      case "guide":
+        return c.guide_action ? this._action(c.guide_action, c.tv.entity) : this._moreInfo(c.tv.entity);
+      case "app": {
+        // Deep links ("plex://", "https://app.primevideo.com") are the reliable way to open apps on
+        // Android TV Remote; bare package names often don't launch since a Play Store change.
+        // An app can bring its own tap_action (e.g. an ADB command) for apps no link opens.
+        const a = (c.shield.apps || [])[Number(arg)];
+        if (!a) return;
+        if (a.tap_action) return this._action(a.tap_action, c.shield.entity);
+        // With an ADB media player as launch_entity, package names open via select_source.
+        if (c.shield.launch_entity && !a.launch.includes("://")) {
+          return this._call("media_player", "select_source", { entity_id: c.shield.launch_entity, source: a.launch });
+        }
+        const type = a.launch_type || (a.launch.includes("://") ? "url" : "app");
+        return this._call("media_player", "play_media", { entity_id: c.shield.entity, media_content_id: a.launch, media_content_type: type });
+      }
+      case "shield-home":
+        return this._call("remote", "send_command", { entity_id: c.shield.remote, command: "HOME" });
+      case "key":
+        return this._call("remote", "send_command", { entity_id: c.shield.remote, command: arg });
+      case "dpad":
+        this._dpad = !this._dpad;
+        return this._render(true);
+      case "playpause":
+        return this._call("media_player", "media_play_pause", { entity_id: arg });
+      case "prev":
+        return this._call("media_player", "media_previous_track", { entity_id: arg });
+      case "next":
+        return this._call("media_player", "media_next_track", { entity_id: arg });
+    }
+  }
+
+  /* Volume shows live while dragging and is only sent on release. */
+  _onSlide(e, commit) {
+    const el = e.target;
+    if (!el.matches("[data-vol]")) return;
+    const max = Number(el.max);
+    el.style.setProperty("--p", `${(el.value / max) * 100}%`);
+    this.shadowRoot.querySelector("[data-volnum]").textContent = el.value;
+    this._dragging = !commit;
+    if (commit) {
+      this._call("media_player", "volume_set", { entity_id: this._config.amp.entity, volume_level: Number(el.value) / 100 });
+    }
+  }
+}
+
+const STYLE = `
+:host{display:block}
+ha-card{overflow:hidden;position:relative;color:var(--primary-text-color)}
+ha-icon{--mdc-icon-size:20px;width:20px;height:20px;display:inline-flex}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.row{display:flex;align-items:center;gap:10px}
+.between,.head{justify-content:space-between}
+.head{margin:-6px -6px 6px 0}
+.gap6{gap:6px}.gap14{gap:14px}.grow{flex:1;min-width:0}.top{align-items:flex-start}.pt4{padding-top:4px}.mb10{margin-bottom:10px}
+.name{font-size:13px;font-weight:500}
+.ibtn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--secondary-text-color);flex:none}
+.ibtn.sm{width:30px;height:30px}.ibtn.sm ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
+.ibtn.on{color:var(--primary-color)}
+.ibtn:active{background:var(--secondary-background-color)}
+.hero{position:relative;padding:12px 14px;overflow:hidden}
+.hero>*{position:relative}
+.backdrop{position:absolute!important;inset:-20%;background-size:cover;background-position:center;opacity:.25;filter:blur(24px) saturate(1.4);pointer-events:none}
+.art{width:52px;height:52px;border-radius:10px;flex:none;background-size:cover;background-position:center}
+.art.logo{background-size:contain;background-repeat:no-repeat;background-color:transparent;border-radius:0}
+.poster{width:52px;height:78px;border-radius:8px;flex:none;background-size:cover;background-position:center;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.ph{display:grid;place-items:center;background:var(--secondary-background-color);color:var(--secondary-text-color)}
+.title{font-size:var(--card-primary-font-size,14px);line-height:var(--card-primary-line-height,20px);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title.big{font-size:var(--card-primary-font-size,14px)}
+.title .mq{display:inline-block}
+.title.scroll{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 16px),transparent)}
+.title.scroll .mq{animation:mq var(--mq-time,10s) ease-in-out infinite;padding-left:6px}
+@keyframes mq{0%,20%{transform:translateX(0)}50%,70%{transform:translateX(var(--mq-dist))}100%{transform:translateX(0)}}
+@media (prefers-reduced-motion:reduce){.title.scroll .mq{animation:none}.title.scroll{text-overflow:ellipsis}}
+.sub{font-size:var(--card-secondary-font-size,12px);line-height:var(--card-secondary-line-height,18px);color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.amptools{gap:18px}
+.nowtap{text-align:left;min-width:0}
+.guide{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border-radius:99px;font-size:13px;font-weight:500;color:var(--primary-text-color);background:var(--secondary-background-color);border:1px solid transparent}
+.guide ha-icon{color:var(--primary-color)}
+.guide ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
+.dotlbl{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--secondary-text-color)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--success-color,#43c97f)}
+.prog{height:3px;border-radius:2px;background:var(--divider-color);overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--primary-color);border-radius:2px;transition:width 1s linear}
+.times{display:flex;justify-content:space-between;font-size:11px;line-height:1;color:var(--secondary-text-color);margin-top:4px;font-variant-numeric:tabular-nums}
+.transport{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:2px}
+.tbar{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
+.tbar .transport{margin-top:0}
+.ibtn.play{width:40px;height:40px;background:var(--primary-color);color:var(--text-primary-color,#fff)}
+.ibtn.play ha-icon{--mdc-icon-size:22px;width:22px;height:22px}
+.badge{display:inline-flex;align-items:center;gap:6px;height:26px;box-sizing:border-box;font-size:12px;color:var(--secondary-text-color);background:var(--secondary-background-color);border-radius:99px;padding:0 10px 0 7px;margin-bottom:8px;max-width:100%;min-width:0}
+.badge b{color:var(--primary-text-color);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge span:last-child::before{content:"· "}
+.appico{width:16px;height:16px;flex:none;background-size:contain;background-repeat:no-repeat;background-position:center}
+.appico.ph{border-radius:50%}
+.appico ha-icon{--mdc-icon-size:12px;width:12px;height:12px}
+.appico.ph{background:none}
+.sect{padding:10px 14px;border-top:1px solid var(--divider-color)}
+.sect.amp{padding:4px 8px 6px 14px}
+.sect.amp .vol{margin-left:-8px;padding-right:6px}
+.gap10{gap:10px}
+.status{min-width:0}
+.head .badge{margin:0;min-width:0}
+.sect.dim .vol,.sect.dim .seg{opacity:.4}
+.sect.soft{opacity:.55}
+.seg{display:flex;flex:none;border-radius:99px;background:var(--secondary-background-color);padding:2px;font-size:12px}
+.seg button{border:1px solid transparent;padding:3px 10px;border-radius:99px;color:var(--secondary-text-color)}
+.seg button.sel{background:color-mix(in srgb,var(--primary-color) 12%,transparent);border-color:color-mix(in srgb,var(--primary-color) 55%,transparent);color:var(--primary-color)}
+.seg.assumed button.sel{background:none}
+.vol{display:flex;align-items:center;gap:6px}
+.volnum{font-size:14px;font-weight:500;min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;cursor:pointer;
+  background:linear-gradient(to right,var(--primary-color) var(--p),var(--divider-color) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--primary-color);border:0;
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-color) 22%,transparent)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--primary-color);border:0;box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-color) 22%,transparent)}
+input[type=range]:disabled{cursor:default}
+.chips{display:flex;gap:6px}
+.chip{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 6px;border-radius:10px;background:var(--secondary-background-color);font-size:12px;color:var(--secondary-text-color);border:1px solid transparent}
+.chip.sel{color:var(--primary-color);border-color:color-mix(in srgb,var(--primary-color) 55%,transparent);background:color-mix(in srgb,var(--primary-color) 12%,transparent)}
+.lbl{font-size:11px;line-height:16px;text-transform:uppercase;letter-spacing:.08em;color:var(--secondary-text-color);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.link{display:inline-flex;align-items:center;gap:4px;color:var(--primary-color);text-transform:none;letter-spacing:0;font-size:12px}
+.link ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
+.grid{display:grid;gap:6px}
+.tile{height:var(--tile-h,44px);border-radius:8px;padding:6px;background-color:var(--secondary-background-color);background-size:contain;background-repeat:no-repeat;background-origin:content-box;background-position:center;font-size:11px;font-weight:600;overflow:hidden}
+.tile.app{padding:4px}
+.tile{border:1px solid transparent}
+.tile.cur{border-color:color-mix(in srgb,var(--primary-color) 55%,transparent);background-color:color-mix(in srgb,var(--primary-color) 12%,transparent)}
+.dpad{display:grid;grid-template-columns:repeat(3,48px);gap:5px;justify-content:center;margin-top:8px}
+.dbtn{height:38px;border-radius:12px;background:var(--secondary-background-color);display:grid;place-items:center;color:var(--primary-text-color)}
+.dbtn.ok{background:color-mix(in srgb,var(--primary-color) 18%,transparent);color:var(--primary-color)}
+.dbtn.small{color:var(--secondary-text-color)}
+.sect.amp .ibtn.mute{color:var(--secondary-text-color)}
+.chip ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
+`;
+
+customElements.define("media-stage-card", MediaStageCard);
+window.customCards = window.customCards || [];
+window.customCards.push({ type: "media-stage-card", name: "Media Stage Card", description: "TV, amp and streamer in one card" });
+console.info(`%c MEDIA-STAGE-CARD %c ${VERSION} `, "background:#23daec;color:#0b1430;font-weight:700", "");
