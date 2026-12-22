@@ -58,7 +58,7 @@ template:
             {%- set artist = '' if sub == 'null' else (sub | regex_replace('\\s{2,}.*$', '')) -%}
             {{ {'app_id': app,
                 'state': {'3': 'playing', '2': 'paused', '6': 'buffering'}.get(st, 'idle'),
-                'title': title, 'artist': artist} | tojson }}
+                'title': title, 'artist': artist} | to_json }}
     sensor:
       - name: Shield media session
         unique_id: shield_media_session
