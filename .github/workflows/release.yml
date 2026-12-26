@@ -1,0 +1,24 @@
+# Publishes a release when VERSION in media-stage-card.js has none yet.
+# The notes are the matching "## vX.Y.Z" section of CHANGELOG.md.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: [media-stage-card.js, CHANGELOG.md, .github/workflows/release.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(sed -n 's/^const VERSION = "\(.*\)";$/\1/p' media-stage-card.js)"
+          if [ "$version" = v ]; then echo "No version found"; exit 1; fi
+          if gh release view "$version" >/dev/null 2>&1; then echo "$version is already released"; exit 0; fi
+          awk -v h="## $version" '$0 == h {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then echo "No CHANGELOG section for $version"; exit 1; fi
+          gh release create "$version" media-stage-card.js --target "$GITHUB_SHA" --title "$version" --notes-file notes.md
