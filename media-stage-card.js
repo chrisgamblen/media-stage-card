@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.7";
+const VERSION = "0.5.8";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -796,7 +796,7 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .nowtap{text-align:left;min-width:0}
 /* Buttons: 34px, 10px corners, a light tint mixed from the text colour and a faint outline. */
 .guide{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 10px;border-radius:10px;font-size:var(--card-secondary-font-size,12px);font-weight:500;color:var(--primary-text-color);background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box}
-.prog{height:3px;border-radius:2px;background:var(--divider-color);overflow:hidden;margin-top:10px}
+.prog{height:2px;border-radius:2px;background:var(--divider-color);overflow:hidden;margin-top:10px}
 .prog i{display:block;height:100%;width:100%;background:var(--primary-color);border-radius:2px;transform-origin:left;transform:scaleX(0);transition:transform 1s linear}
 .times{display:flex;justify-content:space-between;font-size:var(--card-secondary-font-size,12px);line-height:1;color:var(--secondary-text-color);margin-top:5px;font-variant-numeric:tabular-nums}
 .transport{display:flex;justify-content:center;align-items:center;gap:12px}
@@ -817,7 +817,7 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .track{flex:1;position:relative;display:flex;align-items:center;height:34px;touch-action:pan-y;cursor:pointer}
 /* Faint markers for favourite volumes, under the slider so the thumb covers them. */
 .mark{position:absolute;top:50%;width:1px;height:12px;margin-top:-6px;left:calc(7px + (100% - 14px) * var(--at));background:color-mix(in srgb,var(--primary-text-color) 30%,transparent);pointer-events:none}
-input[type=range]{pointer-events:none;position:relative;flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;cursor:pointer;
+input[type=range]{pointer-events:none;position:relative;flex:1;-webkit-appearance:none;appearance:none;height:3px;border-radius:2px;margin:0;cursor:pointer;
   background:linear-gradient(to right,var(--primary-color) var(--p),var(--divider-color) var(--p))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--primary-color);border:0;
   box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-color) 22%,transparent)}

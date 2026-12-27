@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.8
+
+- Thinner bars, to the design standard: media progress 2px (was 3px), volume slider 3px (was 4px).
+
 ## v0.5.7
 
 - Volume markers (`amp.marks`) are shortcuts: a clean tap on one sets that volume. Taps elsewhere on the track and scrolls still do nothing.
