@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.4
+
+- System-screen row: the logo is dimmed to the supporting-text grey and a little smaller (14px), with more space before the screen's name, so the name reads first.
+
 ## v0.5.3
 
 - Android TV system screens (home screen, screensaver, Settings, Play Store, Assistant) get one slim row: the logo of your `tvlauncher` app entry, the screen's name and the remote. No Home or play/pause, as there's nothing to play. Apps the card doesn't know get the same row with a tidied name.

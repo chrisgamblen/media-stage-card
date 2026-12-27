@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.3";
+const VERSION = "0.5.4";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -450,8 +450,8 @@ class MediaStageCard extends HTMLElement {
           ${this._progress(m.shieldMedia)}${side(this._transport(m.shieldMedia, c.shield.entity))}`;
       } else if (m.shieldOn && app?.system) {
         // Home screen, settings and the like: there's nothing to play, so one slim row and the remote.
-        const logo = app.icon ? this._logo(app.icon, "slimlogo", [80, 16]) : `<span class="slimico">${this._icon("mdi:android")}</span>`;
-        body = `<div class="row between slimrow"><div class="row gap10 grow">${logo}<span class="title">${esc(app.name)}</span></div>${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
+        const logo = app.icon ? this._logo(app.icon, "slimlogo", [80, 14]) : `<span class="slimico">${this._icon("mdi:android")}</span>`;
+        body = `<div class="row between slimrow"><div class="row gap12 grow">${logo}<span class="title">${esc(app.name)}</span></div>${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
       } else if (m.shieldOn) {
         // Nothing reported beyond the app: its logo, then the controls.
         const playIcon = m.shieldPlay ? (m.shieldPlay.state === "playing" ? "mdi:pause" : "mdi:play") : "mdi:play-pause";
@@ -711,6 +711,10 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .hlogo:not(.fit){width:110px;height:30px}
 .slimrow{margin-top:-2px}
 .slimlogo:not(.fit){width:72px;height:20px}
+.gap12{gap:12px}
+/* The screen's name leads; the logo is context, in the supporting-text grey. */
+.slimlogo.mask{color:var(--secondary-text-color)}
+.slimlogo.img{opacity:.7}
 .slimico{color:var(--secondary-text-color);display:inline-flex}
 .title{font-size:var(--card-primary-font-size,14px);line-height:var(--card-primary-line-height,20px);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .title .mq{display:inline-block}
