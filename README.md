@@ -88,7 +88,7 @@ shield:
 | `channels[]` | `id` (the `media_content_id` to play, also matched against `media_channel`), `logo`, optional `name`, optional `tap_action`. |
 | `channel_columns` / `app_columns` | Grid columns. Default 4 and 5. |
 | `guide` | `false` hides the Guide button. `guide_action` replaces the default more-info. |
-| `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`), `sources[]` (`source`, `name`), `tv_source`. |
+| `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`; tap a marker to jump to it), `sources[]` (`source`, `name`), `tv_source`. |
 | `music` | `entity` (for example a Roon zone) and `amp_source` (the amp input it plays through). |
 | `shield` | `entity` (Android TV Remote media_player: state, keys, transport), `remote`, `name`, `launch_entity` (an ADB media_player: package names in `launch` open with its `select_source`), `media[]` (players to read now playing from; the first one playing or paused wins), `apps[]`. |
 | `shield.apps[]` | `match` (text matched against the running `app_id` / `app_name`), `name`, `icon`, `launch` (a deep link with `://`, or a package name), `launch_type`, `tap_action`, `show: false` (recognise it, but leave it out of Apps). An app with no `launch` or `tap_action` (such as the launcher, `match: tvlauncher`) is never a tile, but its icon still shows when it's running. |

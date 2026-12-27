@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.7
+
+- Volume markers (`amp.marks`) are shortcuts: a clean tap on one sets that volume. Taps elsewhere on the track and scrolls still do nothing.
+
 ## v0.5.6
 
 - Volume is protected from stray swipes. It only changes when you grab the slider's thumb and drag sideways; tapping the track or scrolling the page across the slider does nothing. The keyboard still works.

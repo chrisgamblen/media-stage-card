@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.6";
+const VERSION = "0.5.7";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -670,14 +670,23 @@ class MediaStageCard extends HTMLElement {
     const r = el.getBoundingClientRect();
     const max = Number(el.max), v = Number(el.value);
     const thumbX = r.left + 7 + ((r.width - 14) * v) / max;
-    if (Math.abs(e.clientX - thumbX) > 22) return;
-    this._vol = { el, id: e.pointerId, x: e.clientX, y: e.clientY, v, max, w: r.width - 14, locked: false, track };
+    const base = { el, id: e.pointerId, x: e.clientX, y: e.clientY, v, max, w: r.width - 14, locked: false, track };
+    if (Math.abs(e.clientX - thumbX) <= 22) { this._vol = base; return; }
+    // A clean tap on a marker jumps to that volume.
+    const marks = [].concat(this._config.amp?.marks || []).filter((m) => m > 0 && m < max);
+    const xOf = (m) => r.left + 7 + ((r.width - 14) * m) / max;
+    const near = marks.map((m) => [m, Math.abs(e.clientX - xOf(m))]).filter(([, d]) => d <= 16).sort((a, b) => a[1] - b[1])[0];
+    if (near) this._vol = { ...base, mark: near[0] };
   }
 
   _volMove(e) {
     const g = this._vol;
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (g.mark != null) {
+      if (Math.hypot(dx, dy) > 8) this._vol = null;   // moved: not a tap
+      return;
+    }
     if (!g.locked) {
       if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { this._vol = null; return; }   // a scroll
       if (Math.abs(dx) < 6) return;
@@ -694,6 +703,12 @@ class MediaStageCard extends HTMLElement {
     const g = this._vol;
     if (!g || e.pointerId !== g.id) return;
     this._vol = null;
+    if (g.mark != null) {
+      if (!commit) return;
+      g.el.value = g.mark;
+      this._onSlide({ target: g.el }, true);
+      return;
+    }
     if (!g.locked) return;
     if (commit) this._onSlide({ target: g.el }, true);
     else {
