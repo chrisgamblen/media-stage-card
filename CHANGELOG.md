@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.5
+
+- The button left of play/pause on the streamer is now **Back** instead of Home. It goes up one level, and in most players stops playback and returns to the show. Home is still in the remote's d-pad.
+
 ## v0.5.4
 
 - System-screen row: the logo is dimmed to the supporting-text grey and a little smaller (14px), with more space before the screen's name, so the name reads first.
