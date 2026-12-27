@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.2
+
+- Selected buttons and tiles (inputs, TV/Roon, channels, apps, the d-pad centre and play/pause) keep the text colour. The tint and outline show the selection, so logos stay true to their brands. Quiet icon buttons such as power and remote still turn primary when on.
+- The Guide button's icon uses the text colour too, so primary is kept for state.
+
 ## v0.5.1
 
 - Bigger icons on the power, Home, remote, previous and next buttons (20px), and on the d-pad (18px). Play/pause is a 40px circle.

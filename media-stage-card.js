@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.1";
+const VERSION = "0.5.2";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -656,7 +656,7 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .ibtn ha-icon{--mdc-icon-size:20px;width:20px;height:20px}
 .ibtn::after{content:"";position:absolute;inset:-5px}
 .ibtn.on{color:var(--primary-color)}
-.ibtn.play{width:40px;height:40px;background:var(--sel-fill);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--primary-color)}
+.ibtn.play{width:40px;height:40px;background:var(--sel-fill);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--primary-text-color)}
 .hero{position:relative;padding:12px 14px;overflow:hidden}
 .hero>*{position:relative}
 .backdrop{position:absolute!important;inset:-20%;background-size:cover;background-position:center;opacity:.25;filter:blur(24px) saturate(1.4);pointer-events:none}
@@ -687,7 +687,6 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .nowtap{text-align:left;min-width:0}
 /* Buttons: 34px, 10px corners, a light tint mixed from the text colour and a faint outline. */
 .guide{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 10px;border-radius:10px;font-size:var(--card-secondary-font-size,12px);font-weight:500;color:var(--primary-text-color);background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box}
-.guide ha-icon{color:var(--primary-color)}
 .prog{height:3px;border-radius:2px;background:var(--divider-color);overflow:hidden;margin-top:10px}
 .prog i{display:block;height:100%;width:100%;background:var(--primary-color);border-radius:2px;transform-origin:left;transform:scaleX(0);transition:transform 1s linear}
 .times{display:flex;justify-content:space-between;font-size:var(--card-secondary-font-size,12px);line-height:1;color:var(--secondary-text-color);margin-top:5px;font-variant-numeric:tabular-nums}
@@ -702,7 +701,7 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 /* TV/Roon stays a pill selector. */
 .seg{display:flex;flex:none;border-radius:99px;background:var(--btn);box-shadow:inset 0 0 0 1px var(--btn-line);padding:2px;font-size:var(--card-secondary-font-size,12px)}
 .seg button{border:1px solid transparent;padding:3px 10px;border-radius:99px;color:var(--secondary-text-color)}
-.seg button.sel{background:var(--sel-fill);border-color:var(--sel-line);color:var(--primary-color)}
+.seg button.sel{background:var(--sel-fill);border-color:var(--sel-line);color:var(--primary-text-color)}
 .seg.assumed button.sel{background:none}
 .vol{display:flex;align-items:center;gap:6px}
 .volnum{font-size:var(--card-primary-font-size,14px);font-weight:500;min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
@@ -717,7 +716,8 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;bac
 input[type=range]:disabled{cursor:default}
 .chips{display:flex;gap:8px}
 .chip{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 6px;border-radius:10px;background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box;font-size:var(--card-secondary-font-size,12px);color:var(--primary-text-color)}
-.sel,.chip.sel{color:var(--primary-color);border-color:var(--sel-line);background:var(--sel-fill)}
+/* Buttons and tiles keep the text colour when selected: the tint and outline show it. Only quiet icon buttons turn primary. */
+.sel,.chip.sel{color:var(--primary-text-color);border-color:var(--sel-line);background:var(--sel-fill)}
 .lbl{font-size:var(--card-secondary-font-size,12px);line-height:16px;text-transform:uppercase;letter-spacing:.08em;color:var(--secondary-text-color);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
 .grid{display:grid;gap:8px}
 /* Tiles: 12px corners. */
@@ -725,11 +725,10 @@ input[type=range]:disabled{cursor:default}
 .tile.app{padding:5px 6px}
 .tile .ico{width:100%;height:100%}
 .tile.cur{border-color:var(--sel-line);background-color:var(--sel-fill)}
-.tile.cur .mask{color:var(--primary-color)}
 .dpad{display:grid;grid-template-columns:repeat(3,48px);gap:8px;justify-content:center;margin-top:10px}
 .dbtn{height:34px;border-radius:10px;background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box;display:grid;place-items:center;color:var(--primary-text-color)}
 .dbtn ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
-.dbtn.ok{background:var(--sel-fill);border-color:var(--sel-line);color:var(--primary-color)}
+.dbtn.ok{background:var(--sel-fill);border-color:var(--sel-line)}
 .dbtn.small{color:var(--secondary-text-color)}
 .sect.amp .ibtn.mute{color:var(--secondary-text-color)}
 `;

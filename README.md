@@ -96,7 +96,7 @@ Actions (`tap_action`, `guide_action`) take the usual `action: perform-action | 
 
 ## Tips
 
-- **App icons:** white icons on a transparent background are tinted with the theme's text colour, and the running app's turns primary, so they suit light and dark themes. Colour icons are shown as they are. Tightly cropped icons show largest.
+- **App icons:** white icons on a transparent background are tinted with the theme's text colour, so they suit light and dark themes. Colour icons are shown as they are. Tightly cropped icons show largest.
 
 - **Amp input:** if your amplifier entity doesn't report `source`, the card guesses from the music player (music input when it's playing and the TV is off) and draws the guess as an outline.
 - **Launching apps on an Nvidia Shield:** Android TV Remote often refuses package names, and some apps (Nvidia's iPlayer build) have no deep link. Add the Android Debug Bridge integration and set `shield.launch_entity` to its media_player, and every package name opens reliably.
