@@ -31,12 +31,13 @@ It only uses Home Assistant theme variables (and Mushroom's font-size variables 
 | What's happening | Top of the card | Panel at the bottom |
 |---|---|---|
 | TV on a channel | Channel logo, programme, start–end times, progress bar, Guide button | Channel grid |
-| TV on the streamer's input, with media reported | App badge in the header, poster, title, episode, progress, transport | App launcher |
-| TV on the streamer's input, nothing reported | App badge in the header, Home, play/pause, remote | App launcher |
+| TV on the streamer's input, with media reported | Poster (or the app's icon), title, episode, progress, transport | Apps, with the running one highlighted |
+| TV on the streamer's input, nothing reported | The app's icon, Home, play/pause, remote | Apps, with the running one highlighted |
 | TV on another input | Input icon and name | none |
 | Amp on the music input and music playing (or TV off) | Album art, track, artist, progress, transport | none |
 | TV off | "TV is off" | none |
 
+- **Paused** shows in amber before the episode or track details. Playing needs no word.
 - The header power button is the TV's. The amplifier has its own power button in its row.
 - **Guide** (or tapping the programme) opens the TV's more-info dialog. Pair it with a browser_mod `popup-card` to show a TV guide there.
 - If a media entity can't be controlled (for example a Plex session that only reports what's playing), the transport buttons go to the streamer entity instead, which sends media keys.
@@ -86,14 +87,16 @@ shield:
 | `channels[]` | `id` (the `media_content_id` to play, also matched against `media_channel`), `logo`, optional `name`, optional `tap_action`. |
 | `channel_columns` / `app_columns` | Grid columns. Default 4 and 5. |
 | `guide` | `false` hides the Guide button. `guide_action` replaces the default more-info. |
-| `amp` | `entity`, `name`, `max_volume` (slider range), `sources[]` (`source`, `name`), `tv_source`. |
+| `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`), `sources[]` (`source`, `name`), `tv_source`. |
 | `music` | `entity` (for example a Roon zone) and `amp_source` (the amp input it plays through). |
 | `shield` | `entity` (Android TV Remote media_player: state, keys, transport), `remote`, `name`, `launch_entity` (an ADB media_player: package names in `launch` open with its `select_source`), `media[]` (players to read now playing from; the first one playing or paused wins), `apps[]`. |
-| `shield.apps[]` | `match` (text matched against the running `app_id` / `app_name`), `name`, `icon`, `launch` (a deep link with `://`, or a package name), `launch_type`, `tap_action`, `show: false` (recognise it, but leave it out of the launcher), `home: true`. |
+| `shield.apps[]` | `match` (text matched against the running `app_id` / `app_name`), `name`, `icon`, `launch` (a deep link with `://`, or a package name), `launch_type`, `tap_action`, `show: false` (recognise it, but leave it out of Apps). An app with no `launch` or `tap_action` (such as the launcher, `match: tvlauncher`) is never a tile, but its icon still shows when it's running. |
 
 Actions (`tap_action`, `guide_action`) take the usual `action: perform-action | more-info | navigate | url`.
 
 ## Tips
+
+- **App icons:** white icons on a transparent background are tinted with the theme's text colour, and the running app's turns primary, so they suit light and dark themes. Colour icons are shown as they are. Tightly cropped icons show largest.
 
 - **Amp input:** if your amplifier entity doesn't report `source`, the card guesses from the music player (music input when it's playing and the TV is off) and draws the guess as an outline.
 - **Launching apps on an Nvidia Shield:** Android TV Remote often refuses package names, and some apps (Nvidia's iPlayer build) have no deep link. Add the Android Debug Bridge integration and set `shield.launch_entity` to its media_player, and every package name opens reliably.

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.0
+
+Follows the shared card design standard.
+
+- Buttons are 34px tall with a light tint and a faint outline, and a 44px tap area. Corners are 10px on buttons and 12px on tiles, with 8px between buttons and 12px between rows. Play/pause uses the soft active style.
+- The app badge in the header is gone. The running app is highlighted in **Apps** (was "Launch app"), and apps that report no title show their icon above the controls, including the home screen.
+- **Paused** shows in amber before the episode or track details.
+- White app icons are tinted with the theme's text colour and turn primary when running. Colour icons are unchanged.
+- New `amp.marks` option: faint markers on the volume slider, e.g. `[25, 35]`.
+- Buttons light up when Home Assistant accepts a command and flash red when it's refused.
+- The card glides to its new height (for example when the remote opens) and only redraws the parts that changed, which keeps it smooth in the companion app.
+
 ## v0.4.1
 
 First release of Media Stage Card: one Lovelace card for a TV, an amplifier and a streamer.

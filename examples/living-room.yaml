@@ -22,6 +22,7 @@ inputs:
     icon: mdi:gamepad-variant
     source: HDMI 2
 channel_columns: 5
+app_columns: 6
 channels:            # same logos as the TV guide
   - id: BBC ONE EastHD
     logo: /local/images/tv-channels-new/bbconehd.png
@@ -47,6 +48,7 @@ amp:
   entity: media_player.primare_amplifier
   name: Primare i32
   max_volume: 60
+  marks: [25, 35]          # faint markers on the slider for favourite volumes
   tv_source: tv
   sources:
     - source: tv
@@ -67,36 +69,34 @@ shield:
   apps:
     - match: plezy             # matched against the Shield's app_id / app_name
       name: Plezy
-      icon: /local/images/shield-icons/plezy.232x256.png
+      icon: /local/images/app-icons/plezy.png
       launch: com.edde746.plezy
-      show: false              # recognised when running, not in the launch row
     - match: plex
       name: Plex
-      icon: /local/images/shield-icons/plex.256x256.png
+      icon: /local/images/app-icons/plex.png
       launch: com.plexapp.android
     - match: smarttube
       name: YouTube
-      icon: /local/images/shield-icons/youtube.256x180.png
+      icon: /local/images/app-icons/youtube.png
       launch: org.smarttube.beta
     - match: bbc
       name: iPlayer
-      icon: /local/images/shield-icons/bbc.iplayer.256x256.png
+      icon: /local/images/app-icons/iplayer.png
       launch: com.nvidia.bbciplayer
     - match: amazonvideo
       name: Prime Video
-      icon: /local/images/shield-icons/primevideo.256x256.png
+      icon: /local/images/app-icons/amazon-prime.png
       launch: com.amazon.amazonvideo.livingroom
     - match: itv
       name: ITVX
-      icon: /local/images/shield-icons/itvx.256x256.png
+      icon: /local/images/app-icons/itvx.png
       launch: air.ITVMobilePlayer
     - match: my5
       name: My5
-      icon: /local/images/shield-icons/my5.256x256.png
-      show: false
-    - match: tvlauncher
+      show: false              # recognised when running, not in the Apps row
+    - match: tvlauncher        # no launch: shown above the controls on the home screen, never as a tile
       name: Home screen
-      icon: /local/images/shield-icons/nvidia.256x256.png
+      icon: /local/images/app-icons/android-tv.png
     - match: backdrop
       name: Screensaver
-      icon: /local/images/shield-icons/nvidia.256x256.png
+      icon: /local/images/app-icons/android-tv.png

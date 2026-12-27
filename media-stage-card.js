@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.4.1";
+const VERSION = "0.5.0";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -13,6 +13,7 @@ const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lc = (v) => String(v ?? "").toLowerCase();
 const isOn = (st) => !!st && !["off", "unavailable", "unknown", "standby"].includes(st.state);
+const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const isActive = (st) => !!st && ["playing", "paused", "buffering"].includes(st.state);
 const fmtTime = (s) => {
   if (!isFinite(s) || s < 0) return "";
@@ -56,6 +57,8 @@ class MediaStageCard extends HTMLElement {
     };
     this._dpad = false;
     this._sig = null;
+    this._slots = null;
+    this._fbs = {};
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" });
       this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
@@ -76,10 +79,12 @@ class MediaStageCard extends HTMLElement {
 
   connectedCallback() {
     this._timer = setInterval(() => this._tick(), 1000);
+    (MediaStageCard._all ||= new Set()).add(this);
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    MediaStageCard._all?.delete(this);
   }
 
   /* ---------- state ---------- */
@@ -180,9 +185,78 @@ class MediaStageCard extends HTMLElement {
     if (!force && sig === this._sig) return;
     this._sig = sig;
     this._m = m;
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>${this._hero(m)}${this._ampRow(m)}${this._inputs(m)}${this._panel(m)}</ha-card>`;
+    const parts = [this._hero(m), this._ampRow(m), this._inputs(m), this._panel(m)];
+    const root = this.shadowRoot;
+    if (!this._slots) {
+      root.innerHTML = `<style>${STYLE}</style><ha-card>${parts.map(() => `<div class="slot"></div>`).join("")}</ha-card>`;
+      this._card = root.querySelector("ha-card");
+      this._slots = [...root.querySelectorAll(".slot")].map((el) => ({ el, html: null }));
+    }
+    // Only the sections that changed are redrawn, so the rest of the card doesn't flicker or restart.
+    const card = this._card;
+    const from = this._slots.some((x) => x.html !== null) ? card.getBoundingClientRect().height : 0;
+    let heroChanged = false;
+    parts.forEach((html, n) => {
+      const slot = this._slots[n];
+      if (slot.html === html) return;
+      slot.html = html;
+      slot.el.innerHTML = html;
+      if (n === 0) heroChanged = true;
+    });
+    this._resize(from);
+    this._applyFb();
     this._tick();
-    if (this._config.marquee !== false) requestAnimationFrame(() => this._marquee());
+    if (heroChanged && this._config.marquee !== false) requestAnimationFrame(() => this._marquee());
+  }
+
+  /* A card that grows or shrinks glides to its new height in 0.2s instead of jumping. */
+  _resize(from) {
+    const card = this._card;
+    if (!from || !card.isConnected || reduceMotion()) return;
+    card.style.height = "";
+    const to = card.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    card.style.transition = "none";
+    card.style.height = `${from}px`;
+    card.getBoundingClientRect();
+    card.style.transition = "height .2s cubic-bezier(.2,.8,.2,1)";
+    card.style.height = `${to}px`;
+    clearTimeout(this._resizeT);
+    this._resizeT = setTimeout(() => {
+      card.style.height = "";
+      card.style.transition = "";
+    }, 220);
+  }
+
+  /* Tap feedback: a button lights once Home Assistant accepts its command and fades out;
+     a refused command flashes red. It stays lit until the device reports a change (max 5s). */
+  _feedback(act, result) {
+    if (!result || typeof result.then !== "function") return;
+    result.then(
+      () => this._flash(act, "ok", /^(key|prev|next|shield-home|channel|guide)/.test(act) ? 300 : 5000),
+      () => this._flash(act, "err", 1600)
+    );
+  }
+
+  _flash(act, kind, ms) {
+    this._fbs[act] = { kind, until: Date.now() + ms, sig: this._sig };
+    this._applyFb();
+    setTimeout(() => this._applyFb(), ms + 20);
+  }
+
+  _applyFb() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const now = Date.now();
+    root.querySelectorAll(".fb-ok,.fb-err").forEach((el) => el.classList.remove("fb-ok", "fb-err"));
+    for (const [act, f] of Object.entries(this._fbs)) {
+      // A "working" light ends when the device reports a change; an error always runs its time.
+      if (now >= f.until || (f.kind === "ok" && f.sig !== this._sig)) {
+        delete this._fbs[act];
+        continue;
+      }
+      root.querySelectorAll(`[data-act="${CSS.escape(act)}"]`).forEach((el) => el.classList.add(`fb-${f.kind}`));
+    }
   }
 
   /* Titles that don't fit drift gently to the end, pause, and drift back. */
@@ -213,6 +287,47 @@ class MediaStageCard extends HTMLElement {
       : `<div class="${cls} ph">${this._icon(fallbackIcon)}</div>`;
   }
 
+  /* App icons: single-colour (white) ones are tinted with the theme's text colour, and turn
+     primary when selected, so they suit light and dark themes. Colour icons are shown as they are. */
+  _logo(url, cls) {
+    const mono = this._mono(url);
+    return mono
+      ? `<span class="${cls} mask" style="--ico:url('${esc(url)}')"></span>`
+      : `<span class="${cls} img" style="background-image:url('${esc(url)}')"></span>`;
+  }
+
+  _mono(url) {
+    const cache = (MediaStageCard._mono ||= {});
+    if (url in cache) return cache[url];
+    cache[url] = false;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const w = 40, h = Math.max(1, Math.round((40 * img.naturalHeight) / img.naturalWidth));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        const cx = cv.getContext("2d");
+        cx.drawImage(img, 0, 0, w, h);
+        const d = cx.getImageData(0, 0, w, h).data;
+        let seen = 0, clear = 0, colour = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 128) { clear++; continue; }
+          seen++;
+          const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+          if (mx - mn > 40 || mx < 160) colour++;
+        }
+        // White shapes on a transparent background: tint them.
+        cache[url] = seen > 0 && clear > 0 && colour / seen < 0.05;
+      } catch (e) {
+        cache[url] = false;
+      }
+      if (cache[url]) MediaStageCard._all?.forEach((c) => c._render(true));
+    };
+    img.src = url;
+    return false;
+  }
+
   _progress(st, showTimes = true) {
     const a = st?.attributes || {};
     if (!a.media_duration) return "";
@@ -240,9 +355,8 @@ class MediaStageCard extends HTMLElement {
 
   _hero(m) {
     const c = this._config;
-    // Header status: the Shield's app + state when it's the live input, else a small "Shield on" dot.
-    let status = "";
     let body = "", bg = "";
+    const paused = (st, rest) => (st?.state === "paused" ? `<span class="warn">Paused</span>${rest ? " · " : ""}` : "") + esc(rest);
 
     if (m.mode === "music") {
       const a = m.music.attributes;
@@ -250,7 +364,7 @@ class MediaStageCard extends HTMLElement {
       bg = this._backdrop(pic);
       body = `<div class="row gap14">${this._art(pic, "art", "mdi:music")}
         <div class="grow"><div class="title">${esc(a.media_title || c.music.name || "Music")}</div>
-        <div class="sub">${esc([a.media_artist, a.media_album_name].filter(Boolean).join(" · ") || m.music.state)}</div></div></div>
+        <div class="sub">${paused(m.music, [a.media_artist, a.media_album_name].filter(Boolean).join(" · "))}</div></div></div>
         ${this._progress(m.music)}${this._transport(m.music)}`;
     } else if (m.mode === "tuner") {
       const a = m.tv.attributes;
@@ -275,11 +389,6 @@ class MediaStageCard extends HTMLElement {
       const app = m.app;
       // Call the streamer whatever its input is called on the card ("Media"), unless shield.name says otherwise.
       const sname = c.shield?.name || m.input?.name || "Shield";
-      const appIcon = app?.icon
-        ? `<span class="appico" style="background-image:url('${esc(app.icon)}')"></span>`
-        : `<span class="appico ph">${this._icon("mdi:android")}</span>`;
-      const appState = !m.shieldOn ? "Off" : m.shieldPlay ? ({ playing: "Playing", buffering: "Loading" }[m.shieldPlay.state] || "Paused") : "Running";
-      const badge = `<div class="badge">${appIcon}<b>${esc(app?.name || (m.shieldOn ? "Home screen" : sname))}</b><span>${esc(appState)}</span></div>`;
       const target = c.shield?.entity;
       const side = (inner) => `<div class="tbar">${this._btn("shield-home", "mdi:home", "", "Home")}${inner}${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
       if (m.shieldMedia) {
@@ -290,20 +399,21 @@ class MediaStageCard extends HTMLElement {
         const ep = a.media_series_title
           ? [a.media_season != null ? `S${a.media_season}` : "", a.media_episode != null ? `E${a.media_episode}` : "", a.media_title].filter(Boolean).join(" · ")
           : [a.media_artist, a.media_album_name].filter(Boolean).join(" · ");
-        status = badge;
         // No artwork (SmartTube): use the app's own icon instead of an empty poster.
         const art = pic ? this._art(pic, "poster", "mdi:movie-open")
-          : app?.icon ? `<div class="art logo" style="background-image:url('${esc(app.icon)}')"></div>` : this._art(null, "art", "mdi:play-box-outline");
+          : app?.icon ? this._logo(app.icon, "art applogo") : this._art(null, "art", "mdi:play-box-outline");
         body = `<div class="row gap14 ${pic ? "top" : ""}">${art}
-          <div class="grow pt4"><div class="title big">${esc(title)}</div><div class="sub">${esc(ep)}</div></div></div>
+          <div class="grow pt4"><div class="title big">${esc(title)}</div><div class="sub">${paused(m.shieldPlay, ep)}</div></div></div>
           ${this._progress(m.shieldMedia)}${side(this._transport(m.shieldMedia, c.shield.entity))}`;
-      } else {
-        // Nothing to show beyond the app: the header badge names it, so just the controls.
-        status = badge;
+      } else if (m.shieldOn) {
+        // Nothing reported beyond the app: its logo, then the controls.
         const playIcon = m.shieldPlay ? (m.shieldPlay.state === "playing" ? "mdi:pause" : "mdi:play") : "mdi:play-pause";
-        body = m.shieldOn
-          ? side(`<div class="transport"><button class="ibtn play" data-act="playpause:${esc(target)}" aria-label="Play or pause">${this._icon(playIcon)}</button></div>`)
-          : `<div class="sub">${esc(sname)} is off</div>`;
+        const logo = app?.icon ? this._logo(app.icon, "hlogo") : "";
+        const state = m.shieldPlay?.state === "paused" ? `<div class="sub"><span class="warn">Paused</span></div>` : "";
+        body = (logo || state ? `<div class="row gap10 hrow">${logo}${state}</div>` : "")
+          + side(`<div class="transport"><button class="ibtn play" data-act="playpause:${esc(target)}" aria-label="Play or pause">${this._icon(playIcon)}</button></div>`);
+      } else {
+        body = `<div class="sub">${esc(sname)} is off</div>`;
       }
       if (this._dpad && m.shieldOn) body += this._dpadHtml();
     } else if (m.mode === "input") {
@@ -317,7 +427,7 @@ class MediaStageCard extends HTMLElement {
     }
     const top = `<div class="row head">
       <span class="name">${esc(c.name)}</span>
-      <span class="row gap6 status">${status}${this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", "TV power")}</span>
+      ${this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", "TV power")}
     </div>`;
     return `<div class="hero">${bg}${top}${body}</div>`;
   }
@@ -348,7 +458,10 @@ class MediaStageCard extends HTMLElement {
         <span class="row amptools">${seg}${this._btn("amp-power", "mdi:power", m.ampOn ? "on" : "", "Amp power")}</span></div>
       <div class="vol">
         ${this._btn("amp-mute", muted ? "mdi:volume-off" : "mdi:volume-high", "mute", "Mute")}
-        <input type="range" min="0" max="${max}" step="1" value="${Math.min(vol, max)}" data-vol style="--p:${(Math.min(vol, max) / max) * 100}%" ${m.ampOn ? "" : "disabled"} aria-label="Volume">
+        <span class="track">${[].concat(c.amp.marks || [])
+          .filter((v) => v > 0 && v < max)
+          .map((v) => `<i class="mark" style="--at:${v / max}"></i>`)
+          .join("")}<input type="range" min="0" max="${max}" step="1" value="${Math.min(vol, max)}" data-vol data-act="vol" style="--p:${(Math.min(vol, max) / max) * 100}%" ${m.ampOn ? "" : "disabled"} aria-label="Volume"></span>
         <span class="volnum" data-volnum>${m.ampOn ? vol : "–"}</span>
       </div></div>`;
   }
@@ -372,12 +485,11 @@ class MediaStageCard extends HTMLElement {
           .join("")}</div></div>`;
     }
     if (m.mode === "shield" && c.shield?.apps?.some((a) => a.launch || a.tap_action)) {
-      return `<div class="sect"><div class="lbl"><span>Launch app</span></div>
+      return `<div class="sect"><div class="lbl"><span>Apps</span></div>
         <div class="grid" style="grid-template-columns:repeat(${c.app_columns},1fr)">${c.shield.apps
           .map((a, n) => [a, n])
           .filter(([a]) => (a.launch || a.tap_action) && a.show !== false)
-          .map(([a, n]) => `<button class="tile app ${m.app === a ? "cur" : ""}" data-act="app:${n}" aria-label="${esc(a.name)}"
-            style="${a.icon ? `background-image:url('${esc(a.icon)}')` : ""}">${a.icon ? "" : esc(a.name)}</button>`)
+          .map(([a, n]) => `<button class="tile app ${m.app === a ? "cur" : ""}" data-act="app:${n}" aria-label="${esc(a.name)}">${a.icon ? this._logo(a.icon, "ico") : esc(a.name)}</button>`)
           .join("")}</div></div>`;
     }
     return "";
@@ -396,7 +508,7 @@ class MediaStageCard extends HTMLElement {
       const st = this._st(el.dataset.prog);
       const dur = Number(st?.attributes?.media_duration || 0);
       const pos = position(st) ?? 0;
-      el.firstElementChild.style.width = dur ? `${Math.min(100, (pos / dur) * 100)}%` : "0";
+      el.firstElementChild.style.transform = `scaleX(${dur ? Math.min(1, pos / dur) : 0})`;
       const times = el.nextElementSibling;
       if (times?.classList.contains("times")) {
         times.querySelector("[data-pos]").textContent = fmtTime(pos);
@@ -424,7 +536,7 @@ class MediaStageCard extends HTMLElement {
     const svc = cfg.perform_action || cfg.service;
     if (!svc) return;
     const [d, s] = svc.split(".");
-    this._call(d, s, { ...(cfg.data || cfg.service_data || {}), ...(cfg.target || {}) });
+    return this._call(d, s, { ...(cfg.data || cfg.service_data || {}), ...(cfg.target || {}) });
   }
 
   _moreInfo(entityId) {
@@ -434,8 +546,12 @@ class MediaStageCard extends HTMLElement {
   _onClick(e) {
     const el = e.target.closest("[data-act]");
     if (!el) return;
+    this._feedback(el.dataset.act, this._do(el.dataset.act));
+  }
+
+  _do(full) {
     const c = this._config, m = this._m;
-    const [act, ...rest] = el.dataset.act.split(":");
+    const [act, ...rest] = full.split(":");
     const arg = rest.join(":");
     const toggle = (id, on) => this._call("media_player", on ? "turn_off" : "turn_on", { entity_id: id });
     switch (act) {
@@ -500,34 +616,49 @@ class MediaStageCard extends HTMLElement {
     this.shadowRoot.querySelector("[data-volnum]").textContent = el.value;
     this._dragging = !commit;
     if (commit) {
-      this._call("media_player", "volume_set", { entity_id: this._config.amp.entity, volume_level: Number(el.value) / 100 });
+      this._call("media_player", "volume_set", { entity_id: this._config.amp.entity, volume_level: Number(el.value) / 100 })
+        ?.catch?.(() => this._flash("vol", "err", 1600));
     }
   }
 }
 
 const STYLE = `
 :host{display:block}
-ha-card{overflow:hidden;position:relative;color:var(--primary-text-color)}
-ha-icon{--mdc-icon-size:20px;width:20px;height:20px;display:inline-flex}
-button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ha-card{overflow:hidden;position:relative;color:var(--primary-text-color);
+  --btn:color-mix(in srgb,var(--primary-text-color) 5%,transparent);--btn-line:var(--divider-color);
+  --sel-fill:color-mix(in srgb,var(--primary-color) 12%,transparent);--sel-line:color-mix(in srgb,var(--primary-color) 55%,transparent)}
+.slot{display:contents}
+ha-icon{--mdc-icon-size:15px;width:15px;height:15px;display:inline-flex}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;position:relative}
+/* Tap feedback: an overlay that lights in 0.08s and fades over 0.4s (opacity only). */
+button::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--sel-fill);box-shadow:inset 0 0 0 1px var(--sel-line);opacity:0;transition:opacity .4s;pointer-events:none}
+button.fb-ok::before{opacity:1;transition-duration:.08s}
+button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in srgb,var(--error-color) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--error-color) 60%,transparent)}
 .row{display:flex;align-items:center;gap:10px}
 .between,.head{justify-content:space-between}
-.head{margin:-6px -6px 6px 0}
-.gap6{gap:6px}.gap14{gap:14px}.grow{flex:1;min-width:0}.top{align-items:flex-start}.pt4{padding-top:4px}.mb10{margin-bottom:10px}
-.name{font-size:13px;font-weight:500}
-.ibtn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--secondary-text-color);flex:none}
-.ibtn.sm{width:30px;height:30px}.ibtn.sm ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
+.head{margin:-6px -6px 8px 0}
+.gap6{gap:6px}.gap10{gap:10px}.gap14{gap:14px}.grow{flex:1;min-width:0}.top{align-items:flex-start}.pt4{padding-top:4px}
+.name{font-size:var(--card-primary-font-size,14px);font-weight:500}
+.warn{color:var(--warning-color)}
+/* Quiet icon buttons: no fill or outline, primary when on, 34px with a 44px tap area. */
+.ibtn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--secondary-text-color);flex:none}
+.ibtn::after{content:"";position:absolute;inset:-5px}
 .ibtn.on{color:var(--primary-color)}
-.ibtn:active{background:var(--secondary-background-color)}
+.ibtn.play{background:var(--sel-fill);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--primary-color)}
 .hero{position:relative;padding:12px 14px;overflow:hidden}
 .hero>*{position:relative}
 .backdrop{position:absolute!important;inset:-20%;background-size:cover;background-position:center;opacity:.25;filter:blur(24px) saturate(1.4);pointer-events:none}
 .art{width:52px;height:52px;border-radius:10px;flex:none;background-size:cover;background-position:center}
 .art.logo{background-size:contain;background-repeat:no-repeat;background-color:transparent;border-radius:0}
 .poster{width:52px;height:78px;border-radius:8px;flex:none;background-size:cover;background-position:center;box-shadow:0 6px 18px rgba(0,0,0,.35)}
-.ph{display:grid;place-items:center;background:var(--secondary-background-color);color:var(--secondary-text-color)}
+.ph{display:grid;place-items:center;background:var(--btn);color:var(--secondary-text-color)}
+.ph ha-icon{--mdc-icon-size:22px;width:22px;height:22px}
+.mask{display:block;color:var(--primary-text-color);background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+.img{display:block;background-size:contain;background-repeat:no-repeat;background-position:center}
+.art.applogo{width:72px;height:40px;border-radius:0}
+.hrow{margin:0 0 6px;min-height:30px}
+.hlogo{width:110px;height:30px;margin-left:-12px;flex:none}
 .title{font-size:var(--card-primary-font-size,14px);line-height:var(--card-primary-line-height,20px);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.title.big{font-size:var(--card-primary-font-size,14px)}
 .title .mq{display:inline-block}
 .title.scroll{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 16px),transparent)}
 .title.scroll .mq{animation:mq var(--mq-time,10s) ease-in-out infinite;padding-left:6px}
@@ -536,63 +667,52 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .sub{font-size:var(--card-secondary-font-size,12px);line-height:var(--card-secondary-line-height,18px);color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .amptools{gap:18px}
 .nowtap{text-align:left;min-width:0}
-.guide{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border-radius:99px;font-size:13px;font-weight:500;color:var(--primary-text-color);background:var(--secondary-background-color);border:1px solid transparent}
+/* Buttons: 34px, 10px corners, a light tint mixed from the text colour and a faint outline. */
+.guide{flex:none;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 10px;border-radius:10px;font-size:var(--card-secondary-font-size,12px);font-weight:500;color:var(--primary-text-color);background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box}
 .guide ha-icon{color:var(--primary-color)}
-.guide ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
-.dotlbl{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--secondary-text-color)}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--success-color,#43c97f)}
 .prog{height:3px;border-radius:2px;background:var(--divider-color);overflow:hidden;margin-top:10px}
-.prog i{display:block;height:100%;width:0;background:var(--primary-color);border-radius:2px;transition:width 1s linear}
-.times{display:flex;justify-content:space-between;font-size:11px;line-height:1;color:var(--secondary-text-color);margin-top:4px;font-variant-numeric:tabular-nums}
-.transport{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:2px}
-.tbar{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
-.tbar .transport{margin-top:0}
-.ibtn.play{width:40px;height:40px;background:var(--primary-color);color:var(--text-primary-color,#fff)}
-.ibtn.play ha-icon{--mdc-icon-size:22px;width:22px;height:22px}
-.badge{display:inline-flex;align-items:center;gap:6px;height:26px;box-sizing:border-box;font-size:12px;color:var(--secondary-text-color);background:var(--secondary-background-color);border-radius:99px;padding:0 10px 0 7px;margin-bottom:8px;max-width:100%;min-width:0}
-.badge b{color:var(--primary-text-color);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.badge span:last-child::before{content:"· "}
-.appico{width:16px;height:16px;flex:none;background-size:contain;background-repeat:no-repeat;background-position:center}
-.appico.ph{border-radius:50%}
-.appico ha-icon{--mdc-icon-size:12px;width:12px;height:12px}
-.appico.ph{background:none}
-.sect{padding:10px 14px;border-top:1px solid var(--divider-color)}
-.sect.amp{padding:4px 8px 6px 14px}
-.sect.amp .vol{margin-left:-8px;padding-right:6px}
-.gap10{gap:10px}
-.status{min-width:0}
-.head .badge{margin:0;min-width:0}
+.prog i{display:block;height:100%;width:100%;background:var(--primary-color);border-radius:2px;transform-origin:left;transform:scaleX(0);transition:transform 1s linear}
+.times{display:flex;justify-content:space-between;font-size:var(--card-secondary-font-size,12px);line-height:1;color:var(--secondary-text-color);margin-top:5px;font-variant-numeric:tabular-nums}
+.transport{display:flex;justify-content:center;align-items:center;gap:12px}
+.hero>.transport{margin-top:4px}
+.tbar{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
+.sect{padding:12px 14px;border-top:1px solid var(--divider-color)}
+.sect.amp{padding:6px 10px 8px 14px}
+.sect.amp .vol{margin-left:-8px;padding-right:4px}
 .sect.dim .vol,.sect.dim .seg{opacity:.4}
-.sect.soft{opacity:.55}
-.seg{display:flex;flex:none;border-radius:99px;background:var(--secondary-background-color);padding:2px;font-size:12px}
+.sect.soft{opacity:.4}
+/* TV/Roon stays a pill selector. */
+.seg{display:flex;flex:none;border-radius:99px;background:var(--btn);box-shadow:inset 0 0 0 1px var(--btn-line);padding:2px;font-size:var(--card-secondary-font-size,12px)}
 .seg button{border:1px solid transparent;padding:3px 10px;border-radius:99px;color:var(--secondary-text-color)}
-.seg button.sel{background:color-mix(in srgb,var(--primary-color) 12%,transparent);border-color:color-mix(in srgb,var(--primary-color) 55%,transparent);color:var(--primary-color)}
+.seg button.sel{background:var(--sel-fill);border-color:var(--sel-line);color:var(--primary-color)}
 .seg.assumed button.sel{background:none}
 .vol{display:flex;align-items:center;gap:6px}
-.volnum{font-size:14px;font-weight:500;min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
-input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;cursor:pointer;
+.volnum{font-size:var(--card-primary-font-size,14px);font-weight:500;min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
+.track{flex:1;position:relative;display:flex;align-items:center;height:34px}
+/* Faint markers for favourite volumes, under the slider so the thumb covers them. */
+.mark{position:absolute;top:50%;width:1px;height:12px;margin-top:-6px;left:calc(7px + (100% - 14px) * var(--at));background:color-mix(in srgb,var(--primary-text-color) 30%,transparent);pointer-events:none}
+input[type=range]{position:relative;flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;cursor:pointer;
   background:linear-gradient(to right,var(--primary-color) var(--p),var(--divider-color) var(--p))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--primary-color);border:0;
   box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-color) 22%,transparent)}
 input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--primary-color);border:0;box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-color) 22%,transparent)}
 input[type=range]:disabled{cursor:default}
-.chips{display:flex;gap:6px}
-.chip{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 6px;border-radius:10px;background:var(--secondary-background-color);font-size:12px;color:var(--secondary-text-color);border:1px solid transparent}
-.chip.sel{color:var(--primary-color);border-color:color-mix(in srgb,var(--primary-color) 55%,transparent);background:color-mix(in srgb,var(--primary-color) 12%,transparent)}
-.lbl{font-size:11px;line-height:16px;text-transform:uppercase;letter-spacing:.08em;color:var(--secondary-text-color);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
-.link{display:inline-flex;align-items:center;gap:4px;color:var(--primary-color);text-transform:none;letter-spacing:0;font-size:12px}
-.link ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
-.grid{display:grid;gap:6px}
-.tile{height:var(--tile-h,44px);border-radius:8px;padding:6px;background-color:var(--secondary-background-color);background-size:contain;background-repeat:no-repeat;background-origin:content-box;background-position:center;font-size:11px;font-weight:600;overflow:hidden}
-.tile.app{padding:4px}
-.tile{border:1px solid transparent}
-.tile.cur{border-color:color-mix(in srgb,var(--primary-color) 55%,transparent);background-color:color-mix(in srgb,var(--primary-color) 12%,transparent)}
-.dpad{display:grid;grid-template-columns:repeat(3,48px);gap:5px;justify-content:center;margin-top:8px}
-.dbtn{height:38px;border-radius:12px;background:var(--secondary-background-color);display:grid;place-items:center;color:var(--primary-text-color)}
-.dbtn.ok{background:color-mix(in srgb,var(--primary-color) 18%,transparent);color:var(--primary-color)}
+.chips{display:flex;gap:8px}
+.chip{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 6px;border-radius:10px;background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box;font-size:var(--card-secondary-font-size,12px);color:var(--primary-text-color)}
+.sel,.chip.sel{color:var(--primary-color);border-color:var(--sel-line);background:var(--sel-fill)}
+.lbl{font-size:var(--card-secondary-font-size,12px);line-height:16px;text-transform:uppercase;letter-spacing:.08em;color:var(--secondary-text-color);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.grid{display:grid;gap:8px}
+/* Tiles: 12px corners. */
+.tile{height:var(--tile-h,44px);border-radius:12px;padding:6px;box-sizing:border-box;background-color:var(--btn);border:1px solid var(--btn-line);background-size:contain;background-repeat:no-repeat;background-origin:content-box;background-position:center;font-size:var(--card-secondary-font-size,12px);font-weight:600;overflow:hidden}
+.tile.app{padding:5px 6px}
+.tile .ico{width:100%;height:100%}
+.tile.cur{border-color:var(--sel-line);background-color:var(--sel-fill)}
+.tile.cur .mask{color:var(--primary-color)}
+.dpad{display:grid;grid-template-columns:repeat(3,48px);gap:8px;justify-content:center;margin-top:10px}
+.dbtn{height:34px;border-radius:10px;background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box;display:grid;place-items:center;color:var(--primary-text-color)}
+.dbtn.ok{background:var(--sel-fill);border-color:var(--sel-line);color:var(--primary-color)}
 .dbtn.small{color:var(--secondary-text-color)}
 .sect.amp .ibtn.mute{color:var(--secondary-text-color)}
-.chip ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
 `;
 
 customElements.define("media-stage-card", MediaStageCard);
