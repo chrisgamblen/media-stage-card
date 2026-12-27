@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.3
+
+- Android TV system screens (home screen, screensaver, Settings, Play Store, Assistant) get one slim row: the logo of your `tvlauncher` app entry, the screen's name and the remote. No Home or play/pause, as there's nothing to play. Apps the card doesn't know get the same row with a tidied name.
+- Logos above the controls and in place of a poster are cropped to what's drawn, so their left edge lines up with the text above, whatever padding the PNG has.
+
 ## v0.5.2
 
 - Selected buttons and tiles (inputs, TV/Roon, channels, apps, the d-pad centre and play/pause) keep the text colour. The tint and outline show the selection, so logos stay true to their brands. Quiet icon buttons such as power and remote still turn primary when on.

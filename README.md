@@ -32,6 +32,7 @@ It only uses Home Assistant theme variables (and Mushroom's font-size variables 
 |---|---|---|
 | TV on a channel | Channel logo, programme, start–end times, progress bar, Guide button | Channel grid |
 | TV on the streamer's input, with media reported | Poster (or the app's icon), title, episode, progress, transport | Apps, with the running one highlighted |
+| Streamer on its home screen, Settings, Play Store or screensaver | One slim row: home screen logo, the screen's name, remote | Apps |
 | TV on the streamer's input, nothing reported | The app's icon, Home, play/pause, remote | Apps, with the running one highlighted |
 | TV on another input | Input icon and name | none |
 | Amp on the music input and music playing (or TV off) | Album art, track, artist, progress, transport | none |

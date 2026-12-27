@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.2";
+const VERSION = "0.5.3";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -14,6 +14,11 @@ const esc = (v) =>
 const lc = (v) => String(v ?? "").toLowerCase();
 const isOn = (st) => !!st && !["off", "unavailable", "unknown", "standby"].includes(st.state);
 const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+// Android TV system screens: shown as a slim row with the home screen's logo.
+const SYSTEM = [
+  ["tvlauncher", "Home screen"], ["backdrop", "Screensaver"], ["vending", "Play Store"],
+  ["tv.settings", "Settings"], ["katniss", "Assistant"], ["systemui", "Shield"], ["remote.service", "Shield"],
+];
 const isActive = (st) => !!st && ["playing", "paused", "buffering"].includes(st.state);
 const fmtTime = (s) => {
   if (!isFinite(s) || s < 0) return "";
@@ -134,7 +139,16 @@ class MediaStageCard extends HTMLElement {
       const a = shield.attributes;
       const hay = lc(`${a.app_id || ""} ${a.app_name || ""}`);
       app = (c.shield.apps || []).find((x) => x.match && hay.includes(lc(x.match))) || null;
-      if (!app && (a.app_name || a.app_id)) app = { name: a.app_name || a.app_id };
+      // System screens (home, settings, Play Store...) and apps the card doesn't know get a slim row.
+      const sys = SYSTEM.find(([id]) => hay.includes(id));
+      if (sys) {
+        const home = (c.shield.apps || []).find((x) => x.match && lc(x.match).includes("launcher"));
+        app = { name: sys[1], icon: home?.icon, system: true, ...(app && /launcher/.test(lc(app.match)) ? { name: app.name || sys[1] } : {}) };
+      } else if (!app && (a.app_name || a.app_id)) {
+        const id = String(a.app_id || a.app_name).split(".");
+        const word = id.length > 2 ? id[1] : id[id.length - 1];
+        app = { name: word.charAt(0).toUpperCase() + word.slice(1), system: true };
+      }
       for (const id of c.shield.media || []) {
         const m = this._st(id);
         if (!isActive(m)) continue;
@@ -295,45 +309,63 @@ class MediaStageCard extends HTMLElement {
       : `<div class="${cls} ph">${this._icon(fallbackIcon)}</div>`;
   }
 
-  /* App icons: single-colour (white) ones are tinted with the theme's text colour, and turn
-     primary when selected, so they suit light and dark themes. Colour icons are shown as they are. */
-  _logo(url, cls) {
-    const mono = this._mono(url);
-    return mono
-      ? `<span class="${cls} mask" style="--ico:url('${esc(url)}')"></span>`
-      : `<span class="${cls} img" style="background-image:url('${esc(url)}')"></span>`;
+  /* App icons: single-colour (white) ones are tinted with the theme's text colour; colour icons are
+     shown as they are. With fit set ([max width, height]), the logo is cropped to what's actually drawn,
+     so its left edge lines up with the text above whatever padding the PNG has. */
+  _logo(url, cls, fit) {
+    const info = this._iconInfo(url);
+    const prop = info.mono ? "--ico" : "background-image";
+    let style = `${prop}:url('${esc(url)}')`;
+    if (fit && info.box) {
+      const [bx, by, bw, bh] = info.box;
+      const ratio = (bw * info.aspect) / bh;
+      const h = Math.min(fit[1], fit[0] / ratio), w = h * ratio;
+      const pos = (o, sz) => (sz >= 1 ? 0 : (o / (1 - sz)) * 100);
+      style += `;width:${w.toFixed(1)}px;height:${h.toFixed(1)}px;--isz:${(100 / bw).toFixed(2)}% ${(100 / bh).toFixed(2)}%;--ipos:${pos(bx, bw).toFixed(2)}% ${pos(by, bh).toFixed(2)}%`;
+      cls += " fit";
+    }
+    return `<span class="${cls} ${info.mono ? "mask" : "img"}" style="${style}"></span>`;
   }
 
-  _mono(url) {
-    const cache = (MediaStageCard._mono ||= {});
-    if (url in cache) return cache[url];
-    cache[url] = false;
+  _iconInfo(url) {
+    const cache = (MediaStageCard._icons ||= {});
+    if (cache[url]) return cache[url];
+    cache[url] = { mono: false };
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
+      const info = { mono: false, aspect: img.naturalWidth / img.naturalHeight };
       try {
-        const w = 40, h = Math.max(1, Math.round((40 * img.naturalHeight) / img.naturalWidth));
+        const w = 80, h = Math.max(1, Math.round((80 * img.naturalHeight) / img.naturalWidth));
         const cv = document.createElement("canvas");
         cv.width = w; cv.height = h;
         const cx = cv.getContext("2d");
         cx.drawImage(img, 0, 0, w, h);
         const d = cx.getImageData(0, 0, w, h).data;
-        let seen = 0, clear = 0, colour = 0;
+        let seen = 0, clear = 0, colour = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
         for (let i = 0; i < d.length; i += 4) {
           if (d[i + 3] < 128) { clear++; continue; }
           seen++;
+          const px = (i / 4) % w, py = Math.floor(i / 4 / w);
+          if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
           const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
           if (mx - mn > 40 || mx < 160) colour++;
         }
         // White shapes on a transparent background: tint them.
-        cache[url] = seen > 0 && clear > 0 && colour / seen < 0.05;
+        info.mono = seen > 0 && clear > 0 && colour / seen < 0.05;
+        if (seen) {
+          // One sample of slack each side, so anti-aliased edges aren't clipped.
+          x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w - 1, x1 + 1); y1 = Math.min(h - 1, y1 + 1);
+          info.box = [x0 / w, y0 / h, (x1 - x0 + 1) / w, (y1 - y0 + 1) / h];
+        }
       } catch (e) {
-        cache[url] = false;
+        // Another origin without CORS: show the image as it is.
       }
-      if (cache[url]) MediaStageCard._all?.forEach((c) => c._render(true));
+      cache[url] = info;
+      MediaStageCard._all?.forEach((c) => c._render(true));
     };
     img.src = url;
-    return false;
+    return cache[url];
   }
 
   _progress(st, showTimes = true) {
@@ -409,17 +441,21 @@ class MediaStageCard extends HTMLElement {
           : [a.media_artist, a.media_album_name].filter(Boolean).join(" · ");
         // No artwork (SmartTube): use the app's own icon instead of an empty poster.
         const art = pic ? this._art(pic, "poster", "mdi:movie-open")
-          : app?.icon ? this._logo(app.icon, "art applogo") : this._art(null, "art", "mdi:play-box-outline");
+          : app?.icon ? `<div class="artbox">${this._logo(app.icon, "applogo", [72, 28])}</div>` : this._art(null, "art", "mdi:play-box-outline");
         // Beside a poster there's room for the summary; a long one drifts slowly up and back.
         const sum = pic && a.media_summary ? `<div class="sum"><div class="sumtxt">${esc(a.media_summary)}</div></div>` : "";
         const sub = ep || m.shieldPlay?.state === "paused" ? `<div class="sub">${paused(m.shieldPlay, ep)}</div>` : "";
         body = `<div class="row gap14 ${pic ? "top" : ""}">${art}
           <div class="grow pt4 ${sum ? "info" : ""}"><div class="title big">${esc(title)}</div>${sub}${sum}</div></div>
           ${this._progress(m.shieldMedia)}${side(this._transport(m.shieldMedia, c.shield.entity))}`;
+      } else if (m.shieldOn && app?.system) {
+        // Home screen, settings and the like: there's nothing to play, so one slim row and the remote.
+        const logo = app.icon ? this._logo(app.icon, "slimlogo", [80, 16]) : `<span class="slimico">${this._icon("mdi:android")}</span>`;
+        body = `<div class="row between slimrow"><div class="row gap10 grow">${logo}<span class="title">${esc(app.name)}</span></div>${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
       } else if (m.shieldOn) {
         // Nothing reported beyond the app: its logo, then the controls.
         const playIcon = m.shieldPlay ? (m.shieldPlay.state === "playing" ? "mdi:pause" : "mdi:play") : "mdi:play-pause";
-        const logo = app?.icon ? this._logo(app.icon, "hlogo") : "";
+        const logo = app?.icon ? this._logo(app.icon, "hlogo", [100, 18]) : "";
         const state = m.shieldPlay?.state === "paused" ? `<div class="sub"><span class="warn">Paused</span></div>` : "";
         body = (logo || state ? `<div class="row gap10 hrow">${logo}${state}</div>` : "")
           + side(`<div class="transport"><button class="ibtn play" data-act="playpause:${esc(target)}" aria-label="Play or pause">${this._icon(playIcon)}</button></div>`);
@@ -667,9 +703,15 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .ph ha-icon{--mdc-icon-size:22px;width:22px;height:22px}
 .mask{display:block;color:var(--primary-text-color);background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
 .img{display:block;background-size:contain;background-repeat:no-repeat;background-position:center}
-.art.applogo{width:72px;height:40px;border-radius:0}
-.hrow{margin:0 0 6px;min-height:30px}
-.hlogo{width:110px;height:30px;margin-left:-12px;flex:none}
+.fit{flex:none;-webkit-mask-size:var(--isz);mask-size:var(--isz);-webkit-mask-position:var(--ipos);mask-position:var(--ipos);background-size:var(--isz);background-position:var(--ipos)}
+.mask.fit{background-size:auto;background-position:0 0}
+.artbox{width:72px;min-height:40px;flex:none;display:flex;align-items:center}
+.applogo:not(.fit){width:72px;height:40px}
+.hrow{margin:2px 0 8px;min-height:24px}
+.hlogo:not(.fit){width:110px;height:30px}
+.slimrow{margin-top:-2px}
+.slimlogo:not(.fit){width:72px;height:20px}
+.slimico{color:var(--secondary-text-color);display:inline-flex}
 .title{font-size:var(--card-primary-font-size,14px);line-height:var(--card-primary-line-height,20px);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .title .mq{display:inline-block}
 .info{display:flex;flex-direction:column;height:74px}
