@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.6
+
+- Volume is protected from stray swipes. It only changes when you grab the slider's thumb and drag sideways; tapping the track or scrolling the page across the slider does nothing. The keyboard still works.
+
 ## v0.5.5
 
 - The button left of play/pause on the streamer is now **Back** instead of Home. It goes up one level, and in most players stops playback and returns to the show. Home is still in the remote's d-pad.

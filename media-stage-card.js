@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.5";
+const VERSION = "0.5.6";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -69,6 +69,11 @@ class MediaStageCard extends HTMLElement {
       this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
       this.shadowRoot.addEventListener("input", (e) => this._onSlide(e, false));
       this.shadowRoot.addEventListener("change", (e) => this._onSlide(e, true));
+      // Volume by touch or mouse: only a sideways drag that starts on the thumb changes it.
+      this.shadowRoot.addEventListener("pointerdown", (e) => this._volDown(e));
+      this.shadowRoot.addEventListener("pointermove", (e) => this._volMove(e));
+      this.shadowRoot.addEventListener("pointerup", (e) => this._volUp(e, true));
+      this.shadowRoot.addEventListener("pointercancel", (e) => this._volUp(e, false));
     }
     if (this._hass) this._render(true);
   }
@@ -655,6 +660,49 @@ class MediaStageCard extends HTMLElement {
   }
 
   /* Volume shows live while dragging and is only sent on release. */
+  /* Guard against stray swipes: a tap on the track or a vertical scroll that starts on the slider
+     does nothing. The thumb must be grabbed (44px target) and moved sideways before the volume follows. */
+  _volDown(e) {
+    const track = e.target.closest?.(".track");
+    if (!track || e.button > 0) return;
+    const el = track.querySelector("[data-vol]");
+    if (!el || el.disabled) return;
+    const r = el.getBoundingClientRect();
+    const max = Number(el.max), v = Number(el.value);
+    const thumbX = r.left + 7 + ((r.width - 14) * v) / max;
+    if (Math.abs(e.clientX - thumbX) > 22) return;
+    this._vol = { el, id: e.pointerId, x: e.clientX, y: e.clientY, v, max, w: r.width - 14, locked: false, track };
+  }
+
+  _volMove(e) {
+    const g = this._vol;
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.locked) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { this._vol = null; return; }   // a scroll
+      if (Math.abs(dx) < 6) return;
+      g.locked = true;
+      try { g.track.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    e.preventDefault();
+    const val = Math.round(Math.max(0, Math.min(g.max, g.v + (dx / g.w) * g.max)));
+    g.el.value = val;
+    this._onSlide({ target: g.el }, false);
+  }
+
+  _volUp(e, commit) {
+    const g = this._vol;
+    if (!g || e.pointerId !== g.id) return;
+    this._vol = null;
+    if (!g.locked) return;
+    if (commit) this._onSlide({ target: g.el }, true);
+    else {
+      g.el.value = g.v;
+      this._onSlide({ target: g.el }, false);
+      this._dragging = false;
+    }
+  }
+
   _onSlide(e, commit) {
     const el = e.target;
     if (!el.matches("[data-vol]")) return;
@@ -751,10 +799,10 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .seg.assumed button.sel{background:none}
 .vol{display:flex;align-items:center;gap:6px}
 .volnum{font-size:var(--card-primary-font-size,14px);font-weight:500;min-width:22px;text-align:right;font-variant-numeric:tabular-nums}
-.track{flex:1;position:relative;display:flex;align-items:center;height:34px}
+.track{flex:1;position:relative;display:flex;align-items:center;height:34px;touch-action:pan-y;cursor:pointer}
 /* Faint markers for favourite volumes, under the slider so the thumb covers them. */
 .mark{position:absolute;top:50%;width:1px;height:12px;margin-top:-6px;left:calc(7px + (100% - 14px) * var(--at));background:color-mix(in srgb,var(--primary-text-color) 30%,transparent);pointer-events:none}
-input[type=range]{position:relative;flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;cursor:pointer;
+input[type=range]{pointer-events:none;position:relative;flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;margin:0;cursor:pointer;
   background:linear-gradient(to right,var(--primary-color) var(--p),var(--divider-color) var(--p))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--primary-color);border:0;
   box-shadow:0 0 0 4px color-mix(in srgb,var(--primary-color) 22%,transparent)}
