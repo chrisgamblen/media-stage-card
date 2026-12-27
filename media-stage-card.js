@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -261,6 +261,14 @@ class MediaStageCard extends HTMLElement {
 
   /* Titles that don't fit drift gently to the end, pause, and drift back. */
   _marquee() {
+    this.shadowRoot.querySelectorAll(".hero .sum").forEach((el) => {
+      const dist = el.firstElementChild.scrollHeight - el.clientHeight;
+      el.classList.toggle("scroll", dist > 2);
+      if (dist > 2) {
+        el.style.setProperty("--sum-dist", `-${dist + 4}px`);
+        el.style.setProperty("--sum-time", `${Math.max(12, 8 + dist / 4)}s`);
+      }
+    });
     this.shadowRoot.querySelectorAll(".hero .title").forEach((el) => {
       if (!el.firstElementChild?.classList.contains("mq")) el.innerHTML = `<span class="mq">${el.innerHTML}</span>`;
       const span = el.firstElementChild;
@@ -402,8 +410,11 @@ class MediaStageCard extends HTMLElement {
         // No artwork (SmartTube): use the app's own icon instead of an empty poster.
         const art = pic ? this._art(pic, "poster", "mdi:movie-open")
           : app?.icon ? this._logo(app.icon, "art applogo") : this._art(null, "art", "mdi:play-box-outline");
+        // Beside a poster there's room for the summary; a long one drifts slowly up and back.
+        const sum = pic && a.media_summary ? `<div class="sum"><div class="sumtxt">${esc(a.media_summary)}</div></div>` : "";
+        const sub = ep || m.shieldPlay?.state === "paused" ? `<div class="sub">${paused(m.shieldPlay, ep)}</div>` : "";
         body = `<div class="row gap14 ${pic ? "top" : ""}">${art}
-          <div class="grow pt4"><div class="title big">${esc(title)}</div><div class="sub">${paused(m.shieldPlay, ep)}</div></div></div>
+          <div class="grow pt4 ${sum ? "info" : ""}"><div class="title big">${esc(title)}</div>${sub}${sum}</div></div>
           ${this._progress(m.shieldMedia)}${side(this._transport(m.shieldMedia, c.shield.entity))}`;
       } else if (m.shieldOn) {
         // Nothing reported beyond the app: its logo, then the controls.
@@ -642,9 +653,10 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .warn{color:var(--warning-color)}
 /* Quiet icon buttons: no fill or outline, primary when on, 34px with a 44px tap area. */
 .ibtn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--secondary-text-color);flex:none}
+.ibtn ha-icon{--mdc-icon-size:20px;width:20px;height:20px}
 .ibtn::after{content:"";position:absolute;inset:-5px}
 .ibtn.on{color:var(--primary-color)}
-.ibtn.play{background:var(--sel-fill);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--primary-color)}
+.ibtn.play{width:40px;height:40px;background:var(--sel-fill);box-shadow:inset 0 0 0 1px var(--sel-line);color:var(--primary-color)}
 .hero{position:relative;padding:12px 14px;overflow:hidden}
 .hero>*{position:relative}
 .backdrop{position:absolute!important;inset:-20%;background-size:cover;background-position:center;opacity:.25;filter:blur(24px) saturate(1.4);pointer-events:none}
@@ -660,6 +672,12 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .hlogo{width:110px;height:30px;margin-left:-12px;flex:none}
 .title{font-size:var(--card-primary-font-size,14px);line-height:var(--card-primary-line-height,20px);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .title .mq{display:inline-block}
+.info{display:flex;flex-direction:column;height:74px}
+.sum{flex:1;min-height:0;overflow:hidden;margin-top:4px;font-size:var(--card-secondary-font-size,12px);line-height:16px;color:var(--secondary-text-color)}
+.sum.scroll{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 14px),transparent)}
+.sum.scroll .sumtxt{animation:sumd var(--sum-time,14s) ease-in-out infinite}
+@keyframes sumd{0%,18%{transform:translateY(0)}50%,68%{transform:translateY(var(--sum-dist))}100%{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){.sum.scroll .sumtxt{animation:none}}
 .title.scroll{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 6px,#000 calc(100% - 16px),transparent)}
 .title.scroll .mq{animation:mq var(--mq-time,10s) ease-in-out infinite;padding-left:6px}
 @keyframes mq{0%,20%{transform:translateX(0)}50%,70%{transform:translateX(var(--mq-dist))}100%{transform:translateX(0)}}
@@ -710,6 +728,7 @@ input[type=range]:disabled{cursor:default}
 .tile.cur .mask{color:var(--primary-color)}
 .dpad{display:grid;grid-template-columns:repeat(3,48px);gap:8px;justify-content:center;margin-top:10px}
 .dbtn{height:34px;border-radius:10px;background:var(--btn);border:1px solid var(--btn-line);box-sizing:border-box;display:grid;place-items:center;color:var(--primary-text-color)}
+.dbtn ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
 .dbtn.ok{background:var(--sel-fill);border-color:var(--sel-line);color:var(--primary-color)}
 .dbtn.small{color:var(--secondary-text-color)}
 .sect.amp .ibtn.mute{color:var(--secondary-text-color)}

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.5.1
+
+- Bigger icons on the power, Home, remote, previous and next buttons (20px), and on the d-pad (18px). Play/pause is a 40px circle.
+- Beside a poster, the Plex summary (`media_summary`) fills the space under the title. A long one drifts slowly up and back, and stays still when the device asks for reduced motion.
+
 ## v0.5.0
 
 Follows the shared card design standard.
