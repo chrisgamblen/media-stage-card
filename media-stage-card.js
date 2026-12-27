@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.8";
+const VERSION = "0.5.9";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -528,11 +528,12 @@ class MediaStageCard extends HTMLElement {
 
   _panel(m) {
     const c = this._config;
-    if (m.mode === "tuner" && c.channels.length) {
+    const shortcuts = c.channels.map((ch, n) => [ch, n]).filter(([ch]) => ch.show !== false);
+    if (m.mode === "tuner" && shortcuts.length) {
       const cur = lc(m.tv.attributes.media_channel);
       return `<div class="sect">
-        <div class="grid" style="grid-template-columns:repeat(${c.channel_columns},1fr)">${c.channels
-          .map((ch, n) => `<button class="tile ${lc(ch.id) === cur ? "cur" : ""}" data-act="channel:${n}" aria-label="${esc(ch.name || ch.id)}"
+        <div class="grid" style="grid-template-columns:repeat(${c.channel_columns},1fr)">${shortcuts
+          .map(([ch, n]) => `<button class="tile ${lc(ch.id) === cur ? "cur" : ""}" data-act="channel:${n}" aria-label="${esc(ch.name || ch.id)}"
             style="${ch.logo ? `background-image:url('${esc(ch.logo)}')` : ""}">${ch.logo ? "" : esc(ch.name || ch.id)}</button>`)
           .join("")}</div></div>`;
     }

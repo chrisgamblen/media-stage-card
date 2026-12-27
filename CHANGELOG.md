@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.9
+
+- Channels can be listed just for their logo: `show: false` on a channel keeps it out of the shortcut grid, but the logo still shows when that channel is on (same option as apps).
+
 ## v0.5.8
 
 - Thinner bars, to the design standard: media progress 2px (was 3px), volume slider 3px (was 4px).

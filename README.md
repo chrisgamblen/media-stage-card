@@ -85,7 +85,7 @@ shield:
 | `marquee` | Long titles scroll back and forth. Default `true`. `false` cuts them off with … |
 | `tv.entity` | **Required.** The TV's media_player. |
 | `inputs[]` | `name`, `icon`, and `source` (the TV source to select) or `tuner: true`. Optional `match` (other source names the TV reports for this input), `panel: shield` (show the streamer hero and app row), `tap_action` (replaces the default `select_source`). An input also matches a source that starts with its name ("HDMI 3 (eARC/ARC)") or the HDMI port in `media_content_id`. |
-| `channels[]` | `id` (the `media_content_id` to play, also matched against `media_channel`), `logo`, optional `name`, optional `tap_action`. |
+| `channels[]` | `id` (the `media_content_id` to play, also matched against `media_channel`), `logo`, optional `name`, optional `tap_action`, `show: false` (only for its logo when it's on: no shortcut tile). |
 | `channel_columns` / `app_columns` | Grid columns. Default 4 and 5. |
 | `guide` | `false` hides the Guide button. `guide_action` replaces the default more-info. |
 | `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`; tap a marker to jump to it), `sources[]` (`source`, `name`), `tv_source`. |
