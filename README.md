@@ -83,7 +83,7 @@ shield:
 |---|---|
 | `name` | Header text. Default `Living room`. |
 | `marquee` | Long titles scroll back and forth. Default `true`. `false` cuts them off with … |
-| `tv.entity` | **Required.** The TV's media_player. |
+| `tv.entity` | The TV's media_player. Leave out the whole `tv` block for a TV Home Assistant can't see: the card becomes a Shield card (power wakes and sleeps the Shield, no inputs or channels). One of `tv` or `shield` is required. |
 | `inputs[]` | `name`, `icon`, and `source` (the TV source to select) or `tuner: true`. Optional `match` (other source names the TV reports for this input), `panel: shield` (show the streamer hero and app row), `tap_action` (replaces the default `select_source`). An input also matches a source that starts with its name ("HDMI 3 (eARC/ARC)") or the HDMI port in `media_content_id`. |
 | `channels[]` | `id` (the `media_content_id` to play, also matched against `media_channel`), `logo`, optional `name`, optional `tap_action`, `show: false` (only for its logo when it's on: no shortcut tile). |
 | `channel_columns` / `app_columns` | Grid columns. Default 4 and 5. |
@@ -91,6 +91,7 @@ shield:
 | `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`; tap a marker to jump to it), `sources[]` (`source`, `name`), `tv_source`. |
 | `music` | `entity` (for example a Roon zone) and `amp_source` (the amp input it plays through). |
 | `shield` | `entity` (Android TV Remote media_player: state, keys, transport), `remote`, `name`, `launch_entity` (an ADB media_player: package names in `launch` open with its `select_source`), `media[]` (players to read now playing from; the first one playing or paused wins), `apps[]`. |
+| `shield.name` | What the card calls the Shield when it's off in Shield-only mode. Default `Shield`. |
 | `shield.apps[]` | `match` (text matched against the running `app_id` / `app_name`), `name`, `icon`, `launch` (a deep link with `://`, or a package name), `launch_type`, `tap_action`, `show: false` (recognise it, but leave it out of Apps). An app with no `launch` or `tap_action` (such as the launcher, `match: tvlauncher`) is never a tile, but its icon still shows when it's running. |
 
 Actions (`tap_action`, `guide_action`) take the usual `action: perform-action | more-info | navigate | url`.

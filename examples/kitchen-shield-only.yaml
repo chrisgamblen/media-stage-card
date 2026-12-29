@@ -1,0 +1,45 @@
+type: custom:media-stage-card
+name: Kitchen
+app_columns: 3
+# No tv: block: the TV is "dumb", so this is a Shield card. Power wakes / sleeps the Shield.
+shield:
+  name: Shield
+  entity: media_player.nvidia_shield_kitchen            # Android TV Remote: state, keys, transport
+  remote: remote.nvidia_shield_kitchen
+  launch_entity: media_player.nvidia_shield_kitchen_adb # ADB: opens apps by package name
+  media:
+    - media_player.plex_nvidia_shield_kitchen
+  apps:                       # remove any that are not installed
+    - match: plezy
+      name: Plezy
+      icon: /local/images/app-icons/plezy.png
+      launch: com.edde746.plezy
+    - match: plex
+      name: Plex
+      icon: /local/images/app-icons/plex.png
+      launch: com.plexapp.android
+    - match: smarttube
+      name: YouTube
+      icon: /local/images/app-icons/youtube.png
+      launch: org.smarttube.beta
+    - match: bbc
+      name: iPlayer
+      icon: /local/images/app-icons/iplayer.png
+      launch: com.nvidia.bbciplayer
+    - match: amazonvideo
+      name: Prime Video
+      icon: /local/images/app-icons/amazon-prime.png
+      launch: com.amazon.amazonvideo.livingroom
+    - match: itv
+      name: ITVX
+      icon: /local/images/app-icons/itvx.png
+      launch: air.ITVMobilePlayer
+    - match: my5
+      name: My5
+      show: false
+    - match: tvlauncher
+      name: Home screen
+      icon: /local/images/app-icons/android-tv.png
+    - match: backdrop
+      name: Screensaver
+      icon: /local/images/app-icons/android-tv.png

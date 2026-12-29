@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.0
+
+- **Shield-only mode.** `tv` is now optional: with just a `shield:` block (for a TV Home Assistant can't see), the card shows the Shield all the time, and its power button wakes and sleeps the Shield. When it's off the card says "Shield is off". See `examples/kitchen-shield-only.yaml`. Existing configs are unchanged.
+
 ## v0.5.9
 
 - Channels can be listed just for their logo: `show: false` on a channel keeps it out of the shortcut grid, but the logo still shows when that channel is on (same option as apps).

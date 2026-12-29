@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.5.9";
+const VERSION = "0.6.0";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -51,7 +51,7 @@ class MediaStageCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config?.tv?.entity) throw new Error("tv.entity is required");
+    if (!config?.tv?.entity && !config?.shield?.entity) throw new Error("tv.entity or shield.entity is required");
     this._config = {
       name: "Living room",
       inputs: [],
@@ -105,11 +105,12 @@ class MediaStageCard extends HTMLElement {
 
   _model() {
     const c = this._config;
-    const tv = this._st(c.tv.entity);
+    // No `tv` block (a TV HA can't see): the card is a Shield card, and the Shield stands in for the TV.
+    const tv = c.tv ? this._st(c.tv.entity) : undefined;
     const amp = c.amp ? this._st(c.amp.entity) : undefined;
     const music = c.music ? this._st(c.music.entity) : undefined;
     const shield = c.shield ? this._st(c.shield.entity) : undefined;
-    const tvOn = isOn(tv);
+    const tvOn = c.tv ? isOn(tv) : isOn(shield);
 
     // Amp input: the entity's source attribute if it reports one, else a guess from the music zone.
     let ampSource = amp?.attributes?.source;
@@ -122,7 +123,7 @@ class MediaStageCard extends HTMLElement {
 
     // Which TV input is live.
     let input = null;
-    if (tvOn) {
+    if (tvOn && c.tv) {
       input = c.inputs.find((i) => this._inputMatches(i, tv)) || null;
       const src = lc(tv.attributes.source);
       if (!input && (tv.attributes.media_channel || tv.attributes.media_content_type === "channel" || !src)) {
@@ -132,7 +133,7 @@ class MediaStageCard extends HTMLElement {
 
     let mode = "off";
     if (onMusic && (isActive(music) || !tvOn)) mode = "music";
-    else if (tvOn && input?.panel === "shield") mode = "shield";
+    else if (tvOn && (!c.tv || input?.panel === "shield")) mode = "shield";
     else if (tvOn && input?.tuner) mode = "tuner";
     else if (tvOn) mode = "input";
 
@@ -475,11 +476,11 @@ class MediaStageCard extends HTMLElement {
         <div class="sub">${esc(i?.source || m.tv.attributes.source || "")}</div></div></div>`;
     } else {
       body = `<div class="row gap14"><div class="art ph">${this._icon("mdi:television-off")}</div>
-        <div class="grow"><div class="title">TV is off</div><div class="sub">Tap power or pick an input</div></div></div>`;
+        <div class="grow"><div class="title">${c.tv ? "TV is off" : `${esc(c.shield.name || "Shield")} is off`}</div><div class="sub">${c.tv ? "Tap power or pick an input" : "Tap power to wake it"}</div></div></div>`;
     }
     const top = `<div class="row head">
       <span class="name">${esc(c.name)}</span>
-      ${this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", "TV power")}
+      ${this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", c.tv ? "TV power" : "Power")}
     </div>`;
     return `<div class="hero">${bg}${top}${body}</div>`;
   }
@@ -609,7 +610,7 @@ class MediaStageCard extends HTMLElement {
     const toggle = (id, on) => this._call("media_player", on ? "turn_off" : "turn_on", { entity_id: id });
     switch (act) {
       case "tv-power":
-        return toggle(c.tv.entity, m.tvOn);
+        return toggle(c.tv?.entity || c.shield.entity, m.tvOn);
       case "amp-power":
         return toggle(c.amp.entity, m.ampOn);
       case "amp-mute":
