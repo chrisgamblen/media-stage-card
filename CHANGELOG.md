@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.1
+
+- TVs that don't report their source (older Samsungs): when the Shield is awake, the card assumes the TV is on the Shield's input and shows the Shield view.
+
 ## v0.6.0
 
 - **Shield-only mode.** `tv` is now optional: with just a `shield:` block (for a TV Home Assistant can't see), the card shows the Shield all the time, and its power button wakes and sleeps the Shield. When it's off the card says "Shield is off". See `examples/kitchen-shield-only.yaml`. Existing configs are unchanged.

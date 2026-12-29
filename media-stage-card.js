@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -126,6 +126,8 @@ class MediaStageCard extends HTMLElement {
     if (tvOn && c.tv) {
       input = c.inputs.find((i) => this._inputMatches(i, tv)) || null;
       const src = lc(tv.attributes.source);
+      // Some TVs (Samsung's older models) never report their source: then an awake Shield means we're on it.
+      if (!input && !src && !tv.attributes.media_channel && isOn(shield)) input = c.inputs.find((i) => i.panel === "shield") || null;
       if (!input && (tv.attributes.media_channel || tv.attributes.media_content_type === "channel" || !src)) {
         input = c.inputs.find((i) => i.tuner) || null;
       }
