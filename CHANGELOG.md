@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.1
+
+- Guide button: an 18% info-blue fill with no outline and a white icon, in place of the blue icon.
+
 ## v0.7.0
 
 - **Guide everywhere.** The Guide button now sits at the end of the inputs row in every state (TV, Shield, console, TV off), so you can see what's on without switching. Its icon is in the info colour. With the TV off the inputs dim but Guide stays bright. The Guide pill beside the live programme is gone, giving the title the full width; tapping the programme still opens the guide.

@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -524,7 +524,7 @@ class MediaStageCard extends HTMLElement {
     const c = this._config;
     if (!c.inputs.length) return "";
     // Guide sits with the inputs in every state, so you can see what's on from the Shield, a console or with the TV off.
-    // Its icon takes the info colour: it opens something rather than being a source.
+    // An 18% info-blue fill, no outline: it opens something rather than being a source.
     const guide = c.tv && c.guide !== false
       ? `<button class="chip gd" data-act="guide" aria-label="Open guide">${this._icon("mdi:television-guide")}<span>Guide</span></button>` : "";
     return `<div class="sect"><div class="chips">${c.inputs
@@ -814,7 +814,7 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .sect.amp .vol{margin-left:-8px;padding-right:4px}
 .sect.dim .vol,.sect.dim .seg{opacity:.4}
 .sect.soft,.chip.soft{opacity:.4}
-.chip.gd ha-icon{color:var(--info-color,#6ca4ff)}
+.chip.gd{background:color-mix(in srgb,var(--info-color,#6ca4ff) 18%,transparent);border-color:transparent}
 /* TV/Roon stays a pill selector. */
 .seg{display:flex;flex:none;border-radius:99px;background:var(--btn);box-shadow:inset 0 0 0 1px var(--btn-line);padding:2px;font-size:var(--card-secondary-font-size,12px)}
 .seg button{border:1px solid transparent;padding:3px 10px;border-radius:99px;color:var(--secondary-text-color)}
