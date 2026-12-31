@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.0
+
+- **Guide everywhere.** The Guide button now sits at the end of the inputs row in every state (TV, Shield, console, TV off), so you can see what's on without switching. Its icon is in the info colour. With the TV off the inputs dim but Guide stays bright. The Guide pill beside the live programme is gone, giving the title the full width; tapping the programme still opens the guide.
+
 ## v0.6.1
 
 - TVs that don't report their source (older Samsungs): when the Shield is awake, the card assumes the TV is on the Shield's input and shows the Shield view.

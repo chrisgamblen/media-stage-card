@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.6.1";
+const VERSION = "0.7.0";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -428,9 +428,8 @@ class MediaStageCard extends HTMLElement {
       const logo = ch?.logo
         ? `<div class="art logo" style="background-image:url('${esc(ch.logo)}')"></div>`
         : `<div class="art ph">${this._icon("mdi:television-classic")}</div>`;
-      // Tapping the programme opens the guide too; the pill makes it obvious.
-      const guide = c.guide !== false
-        ? `<button class="guide" data-act="guide">${this._icon("mdi:television-guide")}<span>Guide</span></button>` : "";
+      // Tapping the programme opens the guide too; the Guide button sits with the inputs.
+      const guide = "";
       body = `<div class="row gap14"><button class="row gap14 grow nowtap" data-act="guide" aria-label="Open guide">${logo}<div class="grow"><div class="title">${esc(a.media_title || a.media_channel || "Live TV")}</div>
         <div class="sub">${sub}</div></div></button>${guide}</div>${this._progress(m.tv, false)}`;
     } else if (m.mode === "shield") {
@@ -524,9 +523,13 @@ class MediaStageCard extends HTMLElement {
   _inputs(m) {
     const c = this._config;
     if (!c.inputs.length) return "";
-    return `<div class="sect ${m.tvOn ? "" : "soft"}"><div class="chips">${c.inputs
-      .map((i, n) => `<button class="chip ${m.input === i ? "sel" : ""}" data-act="input:${n}">${this._icon(i.icon || "mdi:video-input-hdmi")}<span>${esc(i.name)}</span></button>`)
-      .join("")}</div></div>`;
+    // Guide sits with the inputs in every state, so you can see what's on from the Shield, a console or with the TV off.
+    // Its icon takes the info colour: it opens something rather than being a source.
+    const guide = c.tv && c.guide !== false
+      ? `<button class="chip gd" data-act="guide" aria-label="Open guide">${this._icon("mdi:television-guide")}<span>Guide</span></button>` : "";
+    return `<div class="sect"><div class="chips">${c.inputs
+      .map((i, n) => `<button class="chip ${m.input === i ? "sel" : ""} ${m.tvOn ? "" : "soft"}" data-act="input:${n}">${this._icon(i.icon || "mdi:video-input-hdmi")}<span>${esc(i.name)}</span></button>`)
+      .join("")}${guide}</div></div>`;
   }
 
   _panel(m) {
@@ -810,7 +813,8 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .sect.amp{padding:6px 10px 8px 14px}
 .sect.amp .vol{margin-left:-8px;padding-right:4px}
 .sect.dim .vol,.sect.dim .seg{opacity:.4}
-.sect.soft{opacity:.4}
+.sect.soft,.chip.soft{opacity:.4}
+.chip.gd ha-icon{color:var(--info-color,#6ca4ff)}
 /* TV/Roon stays a pill selector. */
 .seg{display:flex;flex:none;border-radius:99px;background:var(--btn);box-shadow:inset 0 0 0 1px var(--btn-line);padding:2px;font-size:var(--card-secondary-font-size,12px)}
 .seg button{border:1px solid transparent;padding:3px 10px;border-radius:99px;color:var(--secondary-text-color)}

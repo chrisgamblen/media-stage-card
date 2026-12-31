@@ -5,7 +5,7 @@ One Lovelace card for a living-room setup of a TV, an amplifier and a streamer. 
 - **What's on:** the channel and programme with a progress bar, a streamer's app and now playing (poster, title, episode, progress), or music from a separate player such as a Roon zone. Long titles scroll gently back and forth.
 - **Amplifier:** volume slider (only sent when you let go), mute, input switch and power.
 - **TV inputs:** one tap per input, with the live one highlighted.
-- **Channels:** a logo grid for your favourite channels, plus a Guide button.
+- **Channels:** a logo grid for your favourite channels, plus a Guide button at the end of the inputs row, there in every state.
 - **Streamer:** a running-app badge, an app launcher, Home, play/pause and a d-pad.
 
 It only uses Home Assistant theme variables (and Mushroom's font-size variables when they exist), so it follows your theme.
@@ -30,7 +30,7 @@ It only uses Home Assistant theme variables (and Mushroom's font-size variables 
 
 | What's happening | Top of the card | Panel at the bottom |
 |---|---|---|
-| TV on a channel | Channel logo, programme, start–end times, progress bar, Guide button | Channel grid |
+| TV on a channel | Channel logo, programme, start–end times, progress bar | Channel grid |
 | TV on the streamer's input, with media reported | Poster (or the app's icon), title, episode, progress, transport | Apps, with the running one highlighted |
 | Streamer on its home screen, Settings, Play Store or screensaver | One slim row: home screen logo, the screen's name, remote | Apps |
 | TV on the streamer's input, nothing reported | The app's icon, Back, play/pause, remote | Apps, with the running one highlighted |
