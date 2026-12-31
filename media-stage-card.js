@@ -4,7 +4,7 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.7.1";
+const VERSION = "0.7.2";
 // media_player feature bits
 const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
@@ -729,6 +729,11 @@ class MediaStageCard extends HTMLElement {
     const el = e.target;
     if (!el.matches("[data-vol]")) return;
     const max = Number(el.max);
+    // `pretty: true`: only even numbers or multiples of 5 (33 goes to 32, 35 stays), shown while dragging too.
+    if (this._config.amp?.pretty) {
+      const v = Number(el.value);
+      if (v % 2 && v % 5) el.value = v - 1;
+    }
     el.style.setProperty("--p", `${(el.value / max) * 100}%`);
     this.shadowRoot.querySelector("[data-volnum]").textContent = el.value;
     this._dragging = !commit;

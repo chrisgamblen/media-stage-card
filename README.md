@@ -88,7 +88,7 @@ shield:
 | `channels[]` | `id` (the `media_content_id` to play, also matched against `media_channel`), `logo`, optional `name`, optional `tap_action`, `show: false` (only for its logo when it's on: no shortcut tile). |
 | `channel_columns` / `app_columns` | Grid columns. Default 4 and 5. |
 | `guide` | `false` hides the Guide button. `guide_action` replaces the default more-info. |
-| `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`; tap a marker to jump to it), `sources[]` (`source`, `name`), `tv_source`. |
+| `amp` | `entity`, `name`, `max_volume` (slider range), `marks` (volumes to mark on the slider, e.g. `[25, 35]`; tap a marker to jump to it), `pretty: true` (only even volumes or multiples of 5), `sources[]` (`source`, `name`), `tv_source`. |
 | `music` | `entity` (for example a Roon zone) and `amp_source` (the amp input it plays through). |
 | `shield` | `entity` (Android TV Remote media_player: state, keys, transport), `remote`, `name`, `launch_entity` (an ADB media_player: package names in `launch` open with its `select_source`), `media[]` (players to read now playing from; the first one playing or paused wins), `apps[]`. |
 | `shield.name` | What the card calls the Shield when it's off in Shield-only mode. Default `Shield`. |

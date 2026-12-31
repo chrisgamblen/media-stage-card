@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.7.2
+
+- `amp.pretty: true`: the volume slider only lands on even numbers or multiples of 5 (33 becomes 32, 35 stays), while dragging and when sent.
+
 ## v0.7.1
 
 - Guide button: an 18% info-blue fill with no outline and a white icon, in place of the blue icon.
