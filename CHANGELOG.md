@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.0
+
+- **Just a player.** With no `tv` and no `shield.remote`, the card works for a single media player, such as Plex on an iPad: `shield: { entity: media_player.plex_ipad }`. It shows the artwork, summary and progress, with only the buttons that player supports. Power, Back and Remote are gone, and it says "Nothing playing" when idle or unavailable. Setups with a TV or a Shield remote are unchanged. See `examples/plex-player.yaml`.
+
 ## v0.7.2
 
 - `amp.pretty: true`: the volume slider only lands on even numbers or multiples of 5 (33 becomes 32, 35 stays), while dragging and when sent.
