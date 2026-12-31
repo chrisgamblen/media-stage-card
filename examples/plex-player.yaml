@@ -1,0 +1,5 @@
+# One media player on its own (Plex on an iPad): no TV, amp or remote.
+type: custom:media-stage-card
+name: iPad
+shield:
+  entity: media_player.plex_ipad

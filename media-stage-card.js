@@ -4,9 +4,9 @@
  * TV inputs, channel shortcuts, streamer apps and a d-pad.
  * Uses only Home Assistant theme variables.
  */
-const VERSION = "0.7.2";
+const VERSION = "0.8.0";
 // media_player feature bits
-const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_PLAY = 16384;
+const F_PAUSE = 1, F_PREV = 16, F_NEXT = 32, F_ON = 128, F_OFF = 256, F_PLAY = 16384;
 const supports = (st, bit) => ((st?.attributes?.supported_features || 0) & bit) !== 0;
 
 const esc = (v) =>
@@ -169,7 +169,9 @@ class MediaStageCard extends HTMLElement {
       shieldPlay = shieldMedia || shieldPlay;
     }
 
-    return { tv, tvOn, amp, ampOn: isOn(amp), ampSource, ampSourceAssumed, music, shield, shieldOn: isOn(shield), input, mode, app, shieldMedia, shieldPlay };
+    // Just a player (Plex on an iPad): no TV and no remote, so only offer what the player itself can do.
+    const player = !c.tv && !c.shield?.remote;
+    return { player, tv, tvOn, amp, ampOn: isOn(amp), ampSource, ampSourceAssumed, music, shield, shieldOn: isOn(shield), input, mode, app, shieldMedia, shieldPlay };
   }
 
   /* The Bravia selects "HDMI 3" but reports the CEC name ("SHIELD") once it's there,
@@ -397,6 +399,17 @@ class MediaStageCard extends HTMLElement {
     </div>`;
   }
 
+  /* A player on its own: only the buttons it supports, and none at all when it just reports what's on. */
+  _playerTransport(st) {
+    const btns = [
+      supports(st, F_PREV) ? this._btn(`prev:${st.entity_id}`, "mdi:skip-previous", "", "Previous") : "",
+      supports(st, F_PAUSE) || supports(st, F_PLAY)
+        ? `<button class="ibtn play" data-act="playpause:${esc(st.entity_id)}" aria-label="Play or pause">${this._icon(st.state === "playing" ? "mdi:pause" : "mdi:play")}</button>` : "",
+      supports(st, F_NEXT) ? this._btn(`next:${st.entity_id}`, "mdi:skip-next", "", "Next") : "",
+    ].join("");
+    return btns && `<div class="transport">${btns}</div>`;
+  }
+
   _backdrop(url) {
     return url ? `<div class="backdrop" style="background-image:url('${esc(url)}')"></div>` : "";
   }
@@ -404,6 +417,7 @@ class MediaStageCard extends HTMLElement {
   _hero(m) {
     const c = this._config;
     let body = "", bg = "";
+    const idle = `<div class="sub idle">Nothing playing</div>`;
     const paused = (st, rest) => (st?.state === "paused" ? `<span class="warn">Paused</span>${rest ? " · " : ""}` : "") + esc(rest);
 
     if (m.mode === "music") {
@@ -437,7 +451,7 @@ class MediaStageCard extends HTMLElement {
       // Call the streamer whatever its input is called on the card ("Media"), unless shield.name says otherwise.
       const sname = c.shield?.name || m.input?.name || "Shield";
       const target = c.shield?.entity;
-      const side = (inner) => `<div class="tbar">${this._btn("key:BACK", "mdi:arrow-u-left-top", "", "Back")}${inner}${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
+      const side = (inner) => m.player ? inner : `<div class="tbar">${this._btn("key:BACK", "mdi:arrow-u-left-top", "", "Back")}${inner}${this._btn("dpad", "mdi:remote", this._dpad ? "on" : "", "Remote")}</div>`;
       if (m.shieldMedia) {
         const a = m.shieldMedia.attributes;
         const pic = a.entity_picture;
@@ -454,7 +468,9 @@ class MediaStageCard extends HTMLElement {
         const sub = ep || m.shieldPlay?.state === "paused" ? `<div class="sub">${paused(m.shieldPlay, ep)}</div>` : "";
         body = `<div class="row gap14 ${pic ? "top" : ""}">${art}
           <div class="grow pt4 ${sum ? "info" : ""}"><div class="title big">${esc(title)}</div>${sub}${sum}</div></div>
-          ${this._progress(m.shieldMedia)}${side(this._transport(m.shieldMedia, c.shield.entity))}`;
+          ${this._progress(m.shieldMedia)}${side(m.player ? this._playerTransport(m.shieldMedia) : this._transport(m.shieldMedia, c.shield.entity))}`;
+      } else if (m.player) {
+        body = idle;
       } else if (m.shieldOn && app?.system) {
         // Home screen, settings and the like: there's nothing to play, so one slim row and the remote.
         const logo = app.icon ? this._logo(app.icon, "slimlogo", [80, 14]) : `<span class="slimico">${this._icon("mdi:android")}</span>`;
@@ -475,13 +491,16 @@ class MediaStageCard extends HTMLElement {
       body = `<div class="row gap14"><div class="art ph">${this._icon(i?.icon || "mdi:video-input-hdmi")}</div>
         <div class="grow"><div class="title">${esc(i?.name || m.tv.attributes.source || "TV")}</div>
         <div class="sub">${esc(i?.source || m.tv.attributes.source || "")}</div></div></div>`;
+    } else if (m.player) {
+      body = idle;
     } else {
       body = `<div class="row gap14"><div class="art ph">${this._icon("mdi:television-off")}</div>
         <div class="grow"><div class="title">${c.tv ? "TV is off" : `${esc(c.shield.name || "Shield")} is off`}</div><div class="sub">${c.tv ? "Tap power or pick an input" : "Tap power to wake it"}</div></div></div>`;
     }
-    const top = `<div class="row head">
+    const power = !m.player || supports(m.shield, F_ON) || supports(m.shield, F_OFF);
+    const top = `<div class="row head ${power ? "" : "bare"}">
       <span class="name">${esc(c.name)}</span>
-      ${this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", c.tv ? "TV power" : "Power")}
+      ${power ? this._btn("tv-power", "mdi:power", m.tvOn ? "on" : "", c.tv ? "TV power" : "Power") : ""}
     </div>`;
     return `<div class="hero">${bg}${top}${body}</div>`;
   }
@@ -759,6 +778,8 @@ button.fb-err::before{opacity:1;transition-duration:.08s;background:color-mix(in
 .row{display:flex;align-items:center;gap:10px}
 .between,.head{justify-content:space-between}
 .head{margin:-6px -6px 8px 0}
+.head.bare{margin:0 0 8px}
+.head.bare:has(+.idle){margin-bottom:2px}
 .gap6{gap:6px}.gap10{gap:10px}.gap14{gap:14px}.grow{flex:1;min-width:0}.top{align-items:flex-start}.pt4{padding-top:4px}
 .name{font-size:var(--card-primary-font-size,14px);font-weight:500}
 .warn{color:var(--warning-color)}
